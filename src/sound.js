@@ -1,7 +1,20 @@
-// 엔진 소리도 코드로 만든다
-let a, f, g, lo, lg; export function sound(on) { if (on && !a) { a = new AudioContext(); const b = a.createBuffer(1, a.sampleRate * 3, a.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * .96 + (Math.random() * 2 - 1) * .2; d[i] = l; } const s = a.createBufferSource(); s.buffer = b; s.loop = true; f = a.createBiquadFilter(); f.type = 'lowpass'; g = a.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(a.destination); s.start(); lo = a.createOscillator(); lo.type = 'sawtooth'; lg = a.createGain(); lg.gain.value = 0; const h = a.createBiquadFilter(); h.type = 'lowpass'; h.frequency.value = 160; lo.connect(h).connect(lg).connect(a.destination); lo.start(); } if (a) on ? a.resume() : a.suspend(); }
-export function engine(j) { if (!a || a.state !== 'running') return; const t = a.currentTime; f.frequency.setTargetAtTime(420 + j.burn * 1900, t, .1); g.gain.setTargetAtTime(.16 + j.burn * .3, t, .1); lo.frequency.setTargetAtTime(38 + j.v * .12, t, .1); lg.gain.setTargetAtTime(.05, t, .1); }
-export function beep(hz, len = .09, vol = .09) { if (!a || a.state !== 'running') return; const t = a.currentTime, o = a.createOscillator(), v = a.createGain(); o.type = 'square'; o.frequency.value = hz; v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(v).connect(a.destination); o.start(); o.stop(t + len); }
+// 모든 소리를 코드로 만든다. 끝에 눌러 주는 장치를 두어 크게 틀어도 찢어지지 않는다.
+let a, out, f, g, hf, hg, lo, lg, want = false;
+const live = () => a && a.state === 'running';
+function build() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // 아이폰 무음 스위치가 켜져 있어도 나게 한다
+  a = new (window.AudioContext || window.webkitAudioContext)(); out = a.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 6; out.connect(a.destination);
+  const b = a.createBuffer(1, a.sampleRate * 3, a.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = l * .96 + w * .2; d[i] = l + w * .05; } const s = a.createBufferSource(); s.buffer = b; s.loop = true;
+  f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; g = a.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(out);
+  // 작은 스피커에서도 들리는 높이의 배기음
+  hf = a.createBiquadFilter(); hf.type = 'bandpass'; hf.frequency.value = 900; hf.Q.value = .6; hg = a.createGain(); hg.gain.value = 0; s.connect(hf).connect(hg).connect(out); s.start();
+  lo = a.createOscillator(); lo.type = 'sawtooth'; lg = a.createGain(); lg.gain.value = 0; const h = a.createBiquadFilter(); h.type = 'lowpass'; h.frequency.value = 240; lo.connect(h).connect(lg).connect(out); lo.start(); }
+export function sound(on) { want = on; if (on && !a) build(); if (a) on ? a.resume() : a.suspend(); }
+// 전화나 화면 전환으로 멈춘 소리는 다음에 누를 때 되살린다
+for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => { if (want && a && a.state !== 'running') a.resume(); });
+export function engine(j, playing) { if (!live()) return; const t = a.currentTime, k = playing && j.dead <= 0 ? 1 : .25; f.frequency.setTargetAtTime(420 + j.burn * 1900, t, .1); g.gain.setTargetAtTime((.2 + j.burn * .3) * k, t, .1); hf.frequency.setTargetAtTime(500 + j.v * 1.9 + j.burn * 500, t, .1); hg.gain.setTargetAtTime((.34 + j.burn * .5) * k, t, .1); lo.frequency.setTargetAtTime(38 + j.v * .12, t, .1); lg.gain.setTargetAtTime(.08 * k, t, .1); }
+export function beep(hz, len = .09, vol = .16) { if (!live()) return; const t = a.currentTime, o = a.createOscillator(), v = a.createGain(); o.type = 'square'; o.frequency.value = hz; v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(v).connect(out); o.start(); o.stop(t + len); }
 // 미사일 경고음. k는 남은 시간(1 멀다, 0 닿기 직전)
-export const alarm = k => { beep(1720 - k * 460, .07, .15); navigator.vibrate?.(35); };
-export function boom() { if (!a || a.state !== 'running') return; const t = a.currentTime, b = a.createBuffer(1, a.sampleRate * 1.6, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / a.sampleRate * 3.2); const s = a.createBufferSource(), q = a.createBiquadFilter(), v = a.createGain(); s.buffer = b; q.type = 'lowpass'; q.frequency.setValueAtTime(1800, t); q.frequency.exponentialRampToValueAtTime(90, t + 1.2); v.gain.value = .9; s.connect(q).connect(v).connect(a.destination); s.start(); }
+export const alarm = k => { beep(1720 - k * 460, .08, .38); navigator.vibrate?.(35); };
+function noise(len, fade, type, f0, f1, vol) { if (!live()) return; const t = a.currentTime, b = a.createBuffer(1, a.sampleRate * len, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / a.sampleRate * fade); const s = a.createBufferSource(), q = a.createBiquadFilter(), v = a.createGain(); s.buffer = b; q.type = type; q.frequency.setValueAtTime(f0, t); q.frequency.exponentialRampToValueAtTime(f1, t + len * .75); v.gain.value = vol; s.connect(q).connect(v).connect(out); s.start(); }
+export const boom = () => noise(1.6, 3.2, 'lowpass', 2400, 90, 1.1);
+export const whoosh = (vol = .8) => noise(1.1, 3, 'bandpass', 2600, 420, vol);
