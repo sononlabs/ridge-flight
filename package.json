@@ -1,0 +1,1 @@
+{"type":"module","name":"ridge-flight","private":true,"scripts":{"start":"node tools/serve.mjs","bake":"node tools/bake.mjs && node tools/city.mjs","look":"node tools/look.mjs"}}

@@ -1,0 +1,30 @@
+import * as THREE from 'three'; import { mat, U } from './glsl.js'; import { on } from './switches.js';
+import { landY, landAux } from './terrain.js'; import { L, cx, SLOT, TUN0, TUN1, CITY0, CITY1 } from './course.js'; import { noise } from './hills.js';
+// 가문비나무: 뾰족한 가지 층을 쌓는다. 멀면 단순한 두 층
+function pine(tiers, seg) { const p = [], n = [], t = []; const rnd = k => { const x = Math.sin(k * 91.7) * 43758.5; return x - Math.floor(x); };
+  for (let q = 0; q < tiers; q++) { const y0 = .1 + q / tiers * .8, y1 = Math.min(1, y0 + 1.55 / tiers), r = .205 * (1 - q / tiers * .9) + .012; for (let k = 0; k < seg; k++) { const a = (k + q*.5) / seg * 6.283, b = (k + 1 + q*.5) / seg * 6.283, m = (a + b) / 2, jit = i => .72 + .5 * rnd(q * 13 + i % seg), A = [Math.cos(a)*r*jit(k), y0 - .02*rnd(k+q), Math.sin(a)*r*jit(k)], C = [Math.cos(b)*r*jit(k+1), y0 - .02*rnd((k+1)%seg+q), Math.sin(b)*r*jit(k+1)], M = [Math.cos(m)*r*.62, y0 + .035, Math.sin(m)*r*.62], T = [0, y1, 0];
+    for (const [i, j] of [[A, M], [M, C]]) { p.push(...T, ...j, ...i); for (const v of [T, j, i]) { const l = Math.hypot(v[0], v[2]) || 1; const w = v === T ? [Math.cos(m), Math.sin(m)] : [v[0]/l, v[2]/l]; n.push(w[0]*.86, .5, w[1]*.86); t.push(v === M ? .35 : v === T ? .3 + q / tiers * .5 : 1); } } } }
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 1)); return g; }
+export const TREEV = /* glsl */`in vec4 aI;in vec2 aJ;in float aT;uniform float uOff;`;
+export const TREEP = /* glsl */`vec3 tp(){float a=aJ.x*6.283;mat2 R=mat2(cos(a),-sin(a),sin(a),cos(a));vec3 p=position*aI.w;p.xz=R*p.xz*(.85+aJ.y*.5);p.x+=sin(uTime*1.3+aI.x)*.0022*p.y*p.y*.1;return p+vec3(aI.x,aI.y,aI.z+uOff);}`;
+const CH = 256, chunks = []; let near, far, scn; export const treeList = [];
+export const TREEFRAG = { body: `vec3 a=mix(vec3(.018,.04,.012),vec3(.05,.085,.022),vT)*(.75+.5*vR);vec3 c=lit(a,n,v,.95,0.,mix(.45,1.,vT),sunVis(vP,n),0.);` };
+export function makeTrees(scene) { scn = scene; const cells = new Map(); let h = 1; const R = () => { h = Math.imul(h ^ h >>> 15, 2246822519) + 1013904223 | 0; return ((h ^ h >>> 13) >>> 0) / 4294967296; };
+  for (let s = 0; s < L; s += 9.5) { const c = cx(s); for (let x = -1240; x < 1240; x += 9.5) { const X = x + R() * 9, S = s + R() * 9, u = R();
+    const f = noise(X, S, 40, 71) + noise(X, S, 110, 72) * .5, d = Math.abs(X - c); if (f < -.13 + u * .34) continue; const y = landY(X, S); if (y < 5 || y > 450 + f * 120) continue; if (S > CITY0 - 130 && S < CITY1 + 40 && Math.abs(X) < 500) continue; if (landAux(X, S, 1) > 40) continue;
+    if (d < 90 && ((S > SLOT - 330 && S < SLOT + 330) || (S > TUN0 - 230 && S < TUN1 + 300))) continue; const sl = Math.hypot(landY(X + 6, S) - landY(X - 6, S), landY(X, S + 6) - landY(X, S - 6)) / 12; if (sl > .62) continue;
+    const key = Math.floor((X + 1536) / CH) + ',' + Math.floor(S / CH); let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(X, y - .5, -S, 9 + R() * 6 + Math.max(0, f) * 9, R(), R()); } }
+  const gN = pine(6, 7), gF = pine(3, 4); const mk = lod => mat({ side: THREE.DoubleSide, uniforms: { uOff: { value: 0 } }, vertexShader: TREEV + `out vec3 vP,vN;centroid out float vT;out float vR;` + TREEP + `void main(){vec3 w=tp();vP=w;vN=normal;vT=aT;vR=aJ.y;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+    fragmentShader: `in vec3 vP,vN;centroid in float vT;in float vR;\n#define vT clamp(vT,0.,1.)\nvoid main(){if(vP.y<uClipY)discard;vec3 v=normalize(cameraPosition-vP),n=normalize(vN);if(uE[4]<.5&&uE[5]<.5){O=vec4(vec3(.05,.3,.08),1.);return;}` + TREEFRAG.body + `O=vec4(air(c,vP),1.);}` });
+  // 나무가 선 자리를 지도로 남겨 숲 바닥을 그 아래에만 깐다
+  const W = 256, H = 1024, d = new Float32Array(W * H); for (const a of cells.values()) for (let k = 0; k < a.length; k += 6) { const i = Math.floor(a[k] / 12 + W / 2), j = Math.floor(-a[k+2] / 12) % H; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (i + x >= 0 && i + x < W) d[((j + y + H) % H) * W + i + x] += Math.exp(-(x*x + y*y) / 2.4); }
+  const ft = new THREE.DataTexture(Uint8Array.from(d, v => Math.min(255, v * 58)), W, H, THREE.RedFormat); ft.wrapT = THREE.RepeatWrapping; ft.minFilter = ft.magFilter = THREE.LinearFilter; ft.needsUpdate = true; U.uForest.value = ft;
+  let total = 0;
+  for (const [key, a] of cells) { const [i, j] = key.split(',').map(Number), n = a.length / 6, I = new Float32Array(n * 4), J = new Float32Array(n * 2); let y0 = 1e9, y1 = 0; for (let k = 0; k < n; k++) { I.set(a.slice(k*6, k*6+4), k*4); J.set(a.slice(k*6+4, k*6+6), k*2); y0 = Math.min(y0, a[k*6+1]); y1 = Math.max(y1, a[k*6+1] + 24); } total += n;
+    const ia = new THREE.InstancedBufferAttribute(I, 4), ja = new THREE.InstancedBufferAttribute(J, 2), g = src => { const q = new THREE.InstancedBufferGeometry(); for (const k in src.attributes) q.setAttribute(k, src.attributes[k]); q.setAttribute('aI', ia); q.setAttribute('aJ', ja); q.instanceCount = n; return q; };
+    const M = mk(0); const o = new THREE.Mesh(g(gN), M); o.userData = { gN: o.geometry, gF: g(gF), x: (i + .5) * CH - 1536, s: (j + .5) * CH, y: (y0 + y1) / 2, r: Math.hypot(CH * .72, (y1 - y0) / 2) }; o.frustumCulled = false; o.renderOrder = 1; scene.add(o); chunks.push(o); }
+  return total; }
+const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
+export function cullTrees(cam, reach = 4200, lod = 620) { fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const vis = on(3);
+  for (const o of chunks) { const u = o.userData, off = Math.round((cam.position.z + u.s) / L) * L; o.material.uniforms.uOff.value = off; sp.center.set(u.x, u.y, off - u.s); sp.radius = u.r; const d = sp.center.distanceTo(cam.position); o.visible = vis && d < reach && fr.intersectsSphere(sp); o.geometry = d < lod ? u.gN : u.gF; u.d = d; } }
+export { chunks as treeChunks };
