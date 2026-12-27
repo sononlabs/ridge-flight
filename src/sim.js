@@ -11,16 +11,16 @@ function fly(j, inp, dt) { const s0 = j.s, soft = v => Math.sign(v) * Math.min(1
   const c0 = j.cl, want = Math.min(soft(inp.y) * CLIMB, (top - Yw) * .012); j.cl += (want - j.cl) * Math.min(1, dt * 3.2); j.rise = (j.cl - c0) / dt;
   const f = j.v * Math.cos(j.cl); j.s += f * Math.cos(j.hd) * dt; j.x = X + f * Math.sin(j.hd) * dt - cx(j.s); j.y = Yw + j.v * Math.sin(j.cl) * dt - cy(j.s); }
 export const jets = [], HIST = 170, player = () => jets[0];
-const names = ['회색 가변익기','붉은 삼각익기','노란 쌍발기','검은 스텔스기','초록 삼각익기','흰 전진익기'];
+const names = ['나','붉은매','노란벌','검은밤','초록뱀','흰여우'];
 export function reset(s0 = 150) { jets.length = 0; for (let i = 0; i < 6; i++) { const s = s0 + [0, 120, 215, 330, 470, 640][i];
-  jets.push({ i, name: names[i], s, x: [0,-70,60,-20,48,8][i], y: [0,14,8,30,-8,20][i], vx: 0, vy: 0, v: 222, roll: 0, vr: 0, pitch: 0, yaw: 0, sweep: 0, burn: .25, g: 1, mach: .65, fuel: 1, hit: 0, lives: LIVES, dead: 0, safe: 0, crash: '', back: false, fold: 0, hd: heading(s), cl: 0, turn: 0, rise: 0, ph: i * 2.1, q: new THREE.Quaternion(), pos: new THREE.Vector3(), hist: [], lat: 0 }); }
+  jets.push({ i, name: names[i], s, x: [0,-70,60,-20,48,8][i], y: [0,14,8,30,-8,20][i], vx: 0, vy: 0, v: 222, roll: 0, vr: 0, pitch: 0, yaw: 0, sweep: 0, burn: .25, g: 1, mach: .65, fuel: 1, hit: 0, out: false, lives: LIVES, dead: 0, safe: 0, crash: '', back: false, fold: 0, hd: heading(s), cl: 0, turn: 0, rise: 0, ph: i * 2.1, q: new THREE.Quaternion(), pos: new THREE.Vector3(), hist: [], lat: 0 }); }
   for (const j of jets) place(j); }
 // 폭발한 뒤 코스 가운데에서 다시 출발한다. 타워 앞은 다시 세울 틈이 있게 뒤로 물린다.
 function revive(j) { const w = wrap(j.s); if (w > TOWER_S - 1150 && w < TOWER_S + 60) j.s -= w - (TOWER_S - 1150); Object.assign(j, { x: 0, y: 0, vx: 0, vy: 0, v: 222, roll: 0, vr: 0, g: 1, sweep: 0, fuel: 1, dead: 0, safe: 2.5, hd: heading(j.s), cl: 0, turn: 0, rise: 0, was: null, back: true }); j.hist.length = 0; place(j); }
 function place(j) { j.pos.set(cx(j.s) + j.x, cy(j.s) + j.y, -j.s); }
 const X = new THREE.Vector3(1,0,0), Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 export function step(dt, t, inp) { const p = jets[0];
-  for (const j of jets) { const me = !j.i, auto = !me || !inp, hand = !auto; if (me && j.dead > 0) { j.dead -= dt; if (j.dead <= 0) revive(j); continue; } if (j.safe > 0) j.safe -= dt;
+  for (const j of jets) { if (j.out) continue; const me = !j.i, auto = !me || !inp, hand = !auto; if (me && j.dead > 0) { j.dead -= dt; if (j.dead <= 0) revive(j); continue; } if (j.safe > 0) j.safe -= dt;
     const sw = wrap(j.s), [lx, ly] = table(LIM, j.s),
       dist = TOWER_S - TOWER_R - sw, near = dist > -2 * TOWER_R - 60 && dist < 330;
     let tx, ty, want = 222;
@@ -45,7 +45,8 @@ export function step(dt, t, inp) { const p = jets[0];
     j.mach = j.v / 340; j.sweep += (Math.max(j.fold, smooth(.8, .95, j.mach) * .62) - j.sweep) * Math.min(1, dt * 3.4);
     // 기수를 먼저 진행 방향에 맞추고 그 축으로 구른다
     j.q.setFromAxisAngle(Y, j.yaw).multiply(qa.setFromAxisAngle(X, j.pitch + (j.g - 1) * .012)).multiply(qb.setFromAxisAngle(Z, -j.roll)); place(j);
-    if (hand && j.safe <= 0) { let k = touching(j) || (Math.abs(j.x) > lx + 800 ? 'lost' : ''); if (!k) for (const o of jets) if (o.i && o.s >= j.s && o.pos.distanceTo(j.pos) < 10) { k = 'jet'; o.hit = 2.4; } if (k) Object.assign(j, { crash: k, dead: DEAD, lives: j.lives - 1, v: 0, vx: 0, vy: 0, mach: 0, g: 1, burn: 0 }); }
+    if (hand && j.safe <= 0) { let k = touching(j) || (Math.abs(j.x) > lx + 800 ? 'lost' : ''); if (!k) for (const o of jets) if (o.i && !o.out && o.s >= j.s && o.pos.distanceTo(j.pos) < 10) { k = 'jet'; o.hit = 2.4; } if (k) down(j, k); }
   } }
-export const rank = () => 1 + jets.filter(j => j.i && j.s > jets[0].s).length;
+export function down(j, k) { Object.assign(j, { crash: k, dead: DEAD, lives: j.lives - 1, v: 0, vx: 0, vy: 0, mach: 0, g: 1, burn: 0 }); }
+export const rank = () => 1 + jets.filter(j => j.i && !j.out && j.s > jets[0].s).length;
 export { MOMENTS };

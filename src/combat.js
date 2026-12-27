@@ -1,0 +1,43 @@
+// 전투: 앞 기체를 기수 앞에 두면 조준이 차고, 다 차면 유도미사일이 격추한다. 뒤쫓는 기체도 가끔 쏘며 플레어나 회전으로 피한다.
+import * as THREE from 'three'; import { mat } from './glsl.js'; import { jets, down } from './sim.js'; import { shots, add, explode } from './swarm.js'; import { L, cx, cy, wrap } from './course.js'; import { solid } from './hit.js';
+export const MAX = 6, C = { missile: 2, flare: 2, kills: 0, cool: 0, target: null, lock: 0, locked: false, threat: 0, say: [] };
+const v = new THREE.Vector3(), d = new THREE.Vector3(), LOCK = 1.3, RANGE = 1300, BACK = 8; let foe = 9, flares = 0, tick = 0, seen = false; const rnd = k => (Math.random() - .5) * k, fpos = new THREE.Vector3();
+// 공중 아이템: [거리, 좌우, 위아래, 종류(0 미사일 1 플레어)]
+export const ITEMS = [[620,30,0,0],[1250,-35,8,1],[1880,35,-5,0],[2480,-20,0,1],[3400,0,0,0],[3960,30,0,1],[4520,-30,5,0],[5060,25,8,1],[5950,10,-6,0],[6700,-18,0,1],[7250,18,10,0],[7800,-12,0,1],[9020,20,5,0],[9560,-35,10,1],[10150,35,0,0],[10720,-30,0,1],[11300,30,5,0],[11880,-25,0,1]]; const got = ITEMS.map(() => -1);
+export function resetCombat() { Object.assign(C, { missile: 2, flare: 2, kills: 0, cool: 0, target: null, lock: 0, locked: false, threat: 0, say: [] }); foe = 9; flares = 0; shots.length = 0; got.fill(-1); }
+const itemS = i => { const s = jets[0].s, a = ITEMS[i][0]; return a + Math.round((s - a) / L) * L; };
+export function itemPos(i, o) { const s = itemS(i), [, x, y] = ITEMS[i]; return o.set(cx(s) + x, cy(s) + y, -s); }
+let P, A, pts; export function makeItems(scene) { const g = new THREE.BufferGeometry(), n = ITEMS.length; g.setAttribute('position', P = new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aK', A = new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  pts = new THREE.Points(g, mat({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `in vec2 aK;out vec2 vK;void main(){vK=aK;vec4 p=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=aK.y<.5?0.:clamp(uRes.y*22./max(-p.z,1.),22.,520.);}`,
+    fragmentShader: `in vec2 vK;float bx(vec2 p,vec2 b){vec2 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,q.y),0.);}
+    void main(){vec2 u=(gl_PointCoord*2.-1.)*vec2(1.,-1.)*1.12;vec2 a=abs(u);float h=max(a.x*.866+a.y*.5,a.y)-.86;float w=fwidth(u.x)*1.2,f=1.-smoothstep(-w,w,h),ring=f*smoothstep(-.17-w,-.17+w,h),i;vec3 c=vK.x<.5?vec3(1.,.36,.06):vec3(.1,.75,1.);
+    if(vK.x<.5){vec2 q=mat2(.8,.6,-.6,.8)*u;float b=min(bx(q-vec2(0.,-.04),vec2(.1,.38)),length((q-vec2(0.,.34))*vec2(1.,.55))-.1);b=min(b,bx(q-vec2(0.,-.36),vec2(.25,.08)));i=1.-smoothstep(-w,w,b);}
+    else{float r=length(u),t=atan(u.y,u.x);i=1.-smoothstep(-w,w,r-.2-.27*pow(abs(cos(t*4.)),3.));}
+    float s=.85+.35*sin(uTime*5.);vec3 k=mix(c*.1,c*1.25*s,ring);k=mix(k,vec3(2.4),i);float o=f*max(max(ring,i),.62);if(o<.01)discard;O=vec4(k/max(uExposure,.4)*o,o);}` })); pts.frustumCulled = false; pts.renderOrder = 23; scene.add(pts); }
+export function syncItems(base, show) { pts.visible = show; if (!show) return; for (let i = 0; i < ITEMS.length; i++) { itemPos(i, v); P.setXYZ(i, v.x, v.y, v.z + base); A.setXY(i, ITEMS[i][3], got[i] === Math.round(itemS(i) / L) ? 0 : 1); } P.needsUpdate = A.needsUpdate = true; }
+// 기수 방향과 이루는 각도. 산이나 건물에 가리면 조준하지 못한다.
+const nose = new THREE.Vector3(); function aim(o) { const p = jets[0]; d.copy(o.pos).sub(p.pos); const D = d.length(); if (o.out || D > RANGE || D < 40) return 9; nose.set(Math.sin(p.hd) * Math.cos(p.cl), Math.sin(p.cl), -Math.cos(p.hd) * Math.cos(p.cl)); return Math.acos(Math.min(1, nose.dot(d) / D)); }
+function clear(o) { const p = jets[0]; for (let i = 1; i < 14; i++) { v.lerpVectors(p.pos, o.pos, i / 14); if (solid(v.x, v.y, -v.z)) return false; } return true; }
+function track(dt) { const p = jets[0]; if (p.dead > 0) { C.target = null; C.lock = 0; C.locked = false; return; }
+  let t = C.target; if (t && aim(t) > .4) t = null; if (tick % 6 === 0) { if (t) seen = clear(t); if (!t || !seen || !C.locked) { let best = .3; const now = t && seen ? aim(t) - .06 : 9; t = now < 8 ? t : null; best = Math.min(best, now); for (const o of jets) if (o.i && o !== t) { const a = aim(o); if (a < best && clear(o)) { best = a; t = o; seen = true; } } } }
+  if (t !== C.target) { C.target = t; C.lock = 0; C.locked = false; } if (!t) return; C.lock = Math.min(1, C.lock + dt / LOCK); if (C.lock >= 1 && !C.locked) { C.locked = true; C.say.push(['lock']); } }
+const launch = (from, tg, foe, n) => { for (let i = 0; i < n; i++) shots.push({ p: from.pos.clone().add(v.set((i - (n - 1) / 2) * 2.4, -1.2, 0).applyQuaternion(from.q)), v: new THREE.Vector3((i - (n - 1) / 2) * 34, foe ? 6 : i % 3 ? 34 : -8, -from.v - 20), from, tg, foe, t: -i * .09, i, n }); };
+export function fire(force) { const p = jets[0]; if (p.dead > 0 || C.cool > 0) return ''; if (force) { const o = jets.filter(o => o.i && !o.out && o.s > p.s).sort((a, b) => a.s - b.s)[0]; if (o) launch(p, o, false, 4); return 'ok'; }
+  if (!C.missile) return 'empty'; if (!C.locked) return 'aim'; C.missile--; C.cool = 1.2; launch(p, C.target, false, 4); return 'ok'; }
+export function flare() { const p = jets[0]; if (p.dead > 0 || flares > 1.4) return ''; if (!C.flare) return 'empty'; C.flare--; flares = 2.4; fpos.copy(p.pos);
+  for (let k = 0; k < 18; k++) add(v.copy(p.pos).add(d.set(rnd(3), -1, 5)), 1.6 + Math.random() * .9, 1 + Math.random() * .7, 1, new THREE.Vector3((k % 2 ? 1 : -1) * (14 + Math.random() * 60), 26 - Math.random() * 40, 0).add(d.set(Math.sin(p.hd), 0, -Math.cos(p.hd)).multiplyScalar(p.v * 1.25))); return 'ok'; }
+const tight = s => { const w = wrap(s); return w > 2700 && w < 3750 || w > 5100 && w < 8950; }; // 좁은 곳에서는 쏘지 않는다
+export function stepCombat(dt, playing) { tick++; const p = jets[0]; C.cool = Math.max(0, C.cool - dt); flares = Math.max(0, flares - dt); if (flares > 0) { fpos.z -= p.v * .5 * dt; fpos.y -= 9 * dt; }
+  // 격추된 상대는 잠시 뒤 내 뒤에서 다시 나타나 쫓아온다
+  for (const o of jets) if (o.out && (o.re -= dt) <= 0) Object.assign(o, { out: false, s: p.s - 600 - o.i * 50, v: 240, vx: 0, vy: 0, hit: 0, was: null });
+  if (playing) { track(dt); if (p.dead <= 0) ITEMS.forEach((it, i) => { const n = Math.round(itemS(i) / L); if (got[i] === n) return; if (itemPos(i, v).distanceTo(p.pos) < 24) { got[i] = n; const k = it[3] ? 'flare' : 'missile'; C[k] = Math.min(MAX, C[k] + 2); C.say.push([k]); } });
+    if (p.dead > 0 || p.safe > 0) foe = Math.max(foe, 5); else if (!tight(p.s) && !tight(p.s + 900) && (foe -= dt) <= 0) { const o = jets.filter(o => o.i && !o.out && o.s < p.s - 90 && o.s > p.s - 1300).sort((a, b) => b.s - a.s)[0]; if (o) { launch(o, p, true, 1); foe = 13 + Math.random() * 6; C.say.push(['foe']); } else foe = 1; } }
+  else { C.target = null; C.lock = 0; C.locked = false; }
+  C.threat = 0; for (const m of shots) { m.t += dt; if (m.t < 0) { m.p.copy(m.from.pos).add(v.set((m.i - (m.n - 1) / 2) * 2.4, -1.2, 0)); continue; } if (m.dead) continue;
+    const decoy = m.foe && (m.lured ||= flares > 0 && m.p.distanceTo(p.pos) < 900), to = decoy ? fpos : m.tg.pos; d.copy(to).sub(m.p); const D = d.length(), sp = m.foe ? Math.max(m.tg.v, 200) + 150 + m.t * 20 : 300 + m.t * 170;
+    d.normalize(); if (!m.foe) d.addScaledVector(v.set(Math.sin(m.t * 7 + m.i * 1.6), Math.cos(m.t * 6 + m.i * 1.6), 0), .34 * Math.min(1, D / 260) * Math.max(0, 1 - m.t / 4)); m.v.lerp(d.multiplyScalar(sp), Math.min(1, dt * (2 + m.t * 3.2))); m.p.addScaledVector(m.v, dt); if (m.foe || m.t > .3) for (let k = 0; k < 2; k++) add(v.copy(m.p).addScaledVector(m.v, -dt * k * .5), 1.5, m.foe ? 2.8 : 2.2, .25);
+    if (m.foe) { const gone = !playing || p.dead > 0 || p.safe > 0; if (!decoy && !gone) C.threat = Math.max(C.threat, 1 / Math.max(D, 1)); // 가까울 때 기체를 세우면 미사일이 스쳐 지나간다
+      if (!decoy && D < 90 && Math.abs(p.roll) > 1.2) { m.dead = 1; C.say.push(['dodge']); continue; } if (D < 15 || m.t > 12 || gone) { m.dead = 1; if (D < 15 && !decoy && !gone) down(p, 'missile'); else for (let k = 0; k < 8; k++) add(m.p, .8, 3 + Math.random() * 4, 2, new THREE.Vector3(rnd(20), rnd(20), -120)); if (decoy) C.say.push(['safe']); } }
+    else if (m.tg.out) m.dead = 1; else if (D < 18 || m.t > 11) { m.dead = 1; const o = m.tg; o.out = true; o.re = BACK; o.g = 1; o.hist.length = 0; explode(o, '', 1 + Math.min(1.6, o.pos.distanceTo(p.pos) / 320)); if (playing) { C.kills++; C.say.push(['kill', o.name]); } if (C.target === o) { C.target = null; C.lock = 0; C.locked = false; } } }
+  for (let i = shots.length; i--;) if (shots[i].dead) shots.splice(i, 1); }
