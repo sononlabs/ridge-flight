@@ -1,0 +1,13 @@
+// 지상 발사대와 경고음 확인: node tools/look.mjs --noshot=1 --script=./site-shots.mjs g=
+import { writeFileSync } from 'node:fs';
+export default async ({ send, S, ex, name, W, H }) => { const shot = async n => { await new Promise(k => setTimeout(k, 260)); const s = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }, S); writeFileSync('shots/' + name + n + '.jpg', Buffer.from(s.data, 'base64')); };
+  // 진짜 클릭으로 시작해 소리가 켜지는지, 미사일이 올 때 경고음이 실제로 나는지 센다
+  await ex(`(()=>{window.__o=[];const f=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(...a){__o.push([this.context.state,this.type,Math.round(this.frequency.value)]);return f.apply(this,a)}})()`);
+  const [x, y] = await ex(`(()=>{const b=document.querySelector('#go').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, S); await new Promise(k => setTimeout(k, 500));
+  await ex(`(()=>{window.requestAnimationFrame=()=>0;const g=__game,cl=v=>Math.max(-1,Math.min(1,v));g.jets.forEach((q,i)=>{if(i){q.out=true;q.re=1e9}});window.__go=(want,max=4000,lk)=>{const j=g.jets[0];let n=0;while(!want(g,j)&&n++<max){const a=j.s+300;g.stepq({x:cl((Math.atan2(g.cx(a)-j.pos.x,300)-j.hd)*2.5),y:cl(Math.atan2(g.cy(a)-j.pos.y,300)/.6)})}for(let i=0;i<8;i++)g.hud();g.step({x:0,y:0},1);return [n,Math.round(j.s),j.lives]}})()`);
+  const go = async (n, w, m) => { console.log(name, n, JSON.stringify(await ex(`__go((g,j)=>${w},${m || 4000})`))); await shot(n); };
+  await go('발사', 'g.shots.some(m=>m.foe&&m.t>.35)'); await ex('__o.length=0'); await go('접근', 'g.shots.some(m=>m.foe&&m.t>1.6)'); await go('가까움', 'g.shots.some(m=>m.foe&&m.t>0&&m.p.distanceTo(j.pos)<150)'); await ex('__game.flare()'); await go('발사대', 'j.s>1700-230'); await go('발사대앞', 'j.s>1700-110');
+  // 발사대를 가까이서 본다
+  await ex('__game.ctx.blur=false');
+  for (const [n, i, dx, back, up] of [['앞', 1, -16, 62, 17], ['옆', 3, 26, 40, 14]]) { await ex(`(async()=>{const g=__game,{landY}=await import('/src/terrain.js'),{SITES}=await import('/src/course.js'),j=g.jets[0],[a,x]=SITES[${i}];g.shots.length=0;j.s=a-${back};j.x=x+${dx}+g.cx(a)-g.cx(j.s);j.y=landY(g.cx(a)+x,a)+${up}-g.cy(j.s);j.hd=${-dx}/${back}*.5;j.cl=-.12;j.safe=2;g.step({x:0,y:0},1);j.dead=0;})()`); await shot('차량' + n); }
+  console.log(name, '소리', JSON.stringify(await ex(`({n:__o.filter(o=>o[1]==='square').length,state:[...new Set(__o.map(o=>o[0]))],hz:__o.filter(o=>o[1]==='square').map(o=>o[2]),btn:document.querySelector('#snd').textContent})`))); };

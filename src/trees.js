@@ -1,5 +1,5 @@
 import * as THREE from 'three'; import { mat, U } from './glsl.js'; import { on } from './switches.js';
-import { landY, landAux } from './terrain.js'; import { L, cx, SLOT, TUN0, TUN1, CITY0, CITY1 } from './course.js'; import { noise } from './hills.js';
+import { landY, landAux } from './terrain.js'; import { L, cx, SLOT, TUN0, TUN1, CITY0, CITY1, SITES } from './course.js'; import { noise } from './hills.js';
 // 가문비나무: 뾰족한 가지 층을 쌓는다. 멀면 단순한 두 층
 function pine(tiers, seg) { const p = [], n = [], t = []; const rnd = k => { const x = Math.sin(k * 91.7) * 43758.5; return x - Math.floor(x); };
   for (let q = 0; q < tiers; q++) { const y0 = .1 + q / tiers * .8, y1 = Math.min(1, y0 + 1.55 / tiers), r = .205 * (1 - q / tiers * .9) + .012; for (let k = 0; k < seg; k++) { const a = (k + q*.5) / seg * 6.283, b = (k + 1 + q*.5) / seg * 6.283, m = (a + b) / 2, jit = i => .72 + .5 * rnd(q * 13 + i % seg), A = [Math.cos(a)*r*jit(k), y0 - .02*rnd(k+q), Math.sin(a)*r*jit(k)], C = [Math.cos(b)*r*jit(k+1), y0 - .02*rnd((k+1)%seg+q), Math.sin(b)*r*jit(k+1)], M = [Math.cos(m)*r*.62, y0 + .035, Math.sin(m)*r*.62], T = [0, y1, 0];
@@ -13,7 +13,7 @@ export function makeTrees(scene) { scn = scene; const cells = new Map(); let h =
   for (let s = 0; s < L; s += 9.5) { const c = cx(s); for (let x = -1240; x < 1240; x += 9.5) { const X = x + R() * 9, S = s + R() * 9, u = R();
     const f = noise(X, S, 40, 71) + noise(X, S, 110, 72) * .5, d = Math.abs(X - c); if (f < -.13 + u * .34) continue; const y = landY(X, S); if (y < 5 || y > 450 + f * 120) continue; if (S > CITY0 - 130 && S < CITY1 + 40 && Math.abs(X) < 500) continue; if (landAux(X, S, 1) > 40) continue;
     if (d < 90 && ((S > SLOT - 330 && S < SLOT + 330) || (S > TUN0 - 230 && S < TUN1 + 300))) continue; const sl = Math.hypot(landY(X + 6, S) - landY(X - 6, S), landY(X, S + 6) - landY(X, S - 6)) / 12; if (sl > .62) continue;
-    const key = Math.floor((X + 1536) / CH) + ',' + Math.floor(S / CH); let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(X, y - .5, -S, 9 + R() * 6 + Math.max(0, f) * 9, R(), R()); } }
+    const key = Math.floor((X + 1536) / CH) + ',' + Math.floor(S / CH); let a = cells.get(key); if (!a) cells.set(key, a = []); const q = [X, y - .5, -S, 9 + R() * 6 + Math.max(0, f) * 9, R(), R()]; if (!SITES.some(k => Math.hypot(X - cx(k[0]) - k[1], S - k[0]) < 27)) a.push(...q); } }
   const gN = pine(6, 7), gF = pine(3, 4); const mk = lod => mat({ side: THREE.DoubleSide, uniforms: { uOff: { value: 0 } }, vertexShader: TREEV + `out vec3 vP,vN;centroid out float vT;out float vR;` + TREEP + `void main(){vec3 w=tp();vP=w;vN=normal;vT=aT;vR=aJ.y;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     fragmentShader: `in vec3 vP,vN;centroid in float vT;in float vR;\n#define vT clamp(vT,0.,1.)\nvoid main(){if(vP.y<uClipY)discard;vec3 v=normalize(cameraPosition-vP),n=normalize(vN);if(uE[4]<.5&&uE[5]<.5){O=vec4(vec3(.05,.3,.08),1.);return;}` + TREEFRAG.body + `O=vec4(air(c,vP),1.);}` });
   // 나무가 선 자리를 지도로 남겨 숲 바닥을 그 아래에만 깐다
