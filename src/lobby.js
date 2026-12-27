@@ -1,0 +1,9 @@
+// 로비 오른쪽 작전 지도: 실제 코스 자료로 길 모양, 지나는 곳, 발사대 자리를 그린다.
+import { MAP, L, cx, SITES } from './course.js'; import { CEIL } from './canyon.js';
+const PLACES = MAP === 2 ? [[1500, '연속 급커브'], [3080, '암벽 넘기'], [4200, '좁은 바위 틈'], [5700, '바위기둥 숲'], [7850, '큰 굽이'], [9500, '바위 아치'], [10980, '암벽 두 번 넘기']] : [[1500, '골짜기'], [3400, '능선 틈'], [4700, '호수'], [5950, '터널'], [7300, '노을 진 도시'], [8480, '쌍둥이 타워'], [9700, '바다']];
+export function lobby() { const W = 270, H = 330, T = 12, y = s => H - T - s / L * (H - T * 2), k = 46 / Math.max(...Array.from({ length: 200 }, (_, i) => Math.abs(cx(i * L / 200)))), x = s => 62 + cx(s) * k;
+  let d = ''; for (let s = 0; s <= L; s += 64) d += `${s ? 'L' : 'M'}${x(Math.min(s, L - 1)).toFixed(1)} ${y(s).toFixed(1)}`;
+  document.querySelector('#route').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="코스 모양"><path class="w" d="${d}"/><path class="l" d="${d}"/>${PLACES.map(([s, n]) => `<path class="t" d="M${(x(s) + 9).toFixed(1)} ${y(s).toFixed(1)}H132"/><circle cx="${x(s).toFixed(1)}" cy="${y(s).toFixed(1)}" r="3.6"/><text x="138" y="${(y(s) + 5).toFixed(1)}">${n}</text>`).join('')}${SITES.map(([s]) => `<path class="s" d="M${x(s).toFixed(1)} ${(y(s) - 6.5).toFixed(1)}l6 10h-12z"/>`).join('')}</svg>`;
+  document.querySelector('#spec').innerHTML = [['거리', `${(L / 1000).toFixed(1)}km씩 두 바퀴`], ['고도 제한', `${MAP === 2 ? CEIL : '1,100'}m`], ['지상 발사대', `<svg viewBox="0 0 12 11"><path d="M6 0l6 10H0z"/></svg>${SITES.length}곳`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  // 위아래 방향키로 맵 바꾸기
+  addEventListener('keydown', e => { if (document.body.classList.contains('play') || document.querySelector('#keys').open || document.body.classList.contains('open')) return; if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { const a = document.querySelector('.map[href]'); if (a && (+a.dataset.map > MAP) === (e.code === 'ArrowDown')) { e.preventDefault(); a.click(); } } }); }

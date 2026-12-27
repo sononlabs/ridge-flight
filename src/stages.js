@@ -28,7 +28,7 @@ Gr ground(vec3 p,vec3 N,float d,vec4 nm){ Gr g; g.n=N;g.r=.9;g.ao=1.;g.sss=0.;g.
       if(b.y>.02){Ly q=ly(p.xz*t,l,ux*t,uy*t);L[i].c+=q.c*b.y;nn+=vec3(q.n.x,0.,q.n.y)*b.y;L[i].n.zw+=q.n.zw*b.y;}
       // 큰 바위 결: 멀리서도 절벽이 천처럼 보이지 않게
       float T=1./410.;vec4 mz=textureGrad(uTexN,vec3(p.zy*T,1.),zx*T,zy*T),mx=textureGrad(uTexN,vec3(p.xy*T,1.),xx*T,xy*T);mz.xy=mz.xy*2.-1.;mx.xy=mx.xy*2.-1.;float bx=b.x/(b.x+b.z+.001);nn+=(vec3(0.,mz.y,mz.x)*bx+vec3(mx.x,mx.y,0.)*(1.-bx))*.85;float mo=mix(mx.w,mz.w,bx);L[i].c.rgb*=mix(.55,1.15,mo);
-      L[i].c.rgb*=.8+.4*vn(vec2(p.y*.055+k*5.,k2*2.));g.n=nn;}
+      L[i].c.rgb*=.8+.4*vn(vec2(p.y*.055+k*5.,k2*2.));${MAP === 2 ? 'L[i].c.rgb*=mix(vec3(1.75,1.12,.74),vec3(1.62,1.36,1.06),smoothstep(.35,.65,vn(vec2(p.y*.021+k*1.5,3.))));' : ''}g.n=nn;}
     else L[i]=ly(p.xz*t,l,ux*t,uy*t);
     hh[i]=w[i]+L[i].c.a*.55;top=max(top,hh[i]);}
   vec3 c=vec3(0.),nn=vec3(0.);float r=0.,ao=0.,q=0.;vec3 rockN=g.n;
@@ -103,16 +103,16 @@ function initShadow(ctx) { for (const [i, n] of [[0, 2048], [1, 2048]]) { const 
   const fs = `void main(){O=vec4(1.);}`, jm = mat({ side: THREE.DoubleSide, vertexShader: BODYV, fragmentShader: fs }); sh.jets = ctx.casters.map(o => { const m = new THREE.Mesh(o.geometry, jm); m.frustumCulled = false; m.matrixAutoUpdate = false; m.userData.o = o; sh.s.add(m); return m; });
   const base = mat({ side: THREE.DoubleSide, uniforms: { uOff: { value: 0 } }, vertexShader: TREEV + TREEP + `void main(){gl_Position=projectionMatrix*viewMatrix*vec4(tp(),1.);}`, fragmentShader: fs });
   sh.trees = treeChunks.map(o => { const m = new THREE.Mesh(o.userData.gF, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader })); m.material.uniforms = { ...U, uOff: o.material.uniforms.uOff }; m.frustumCulled = false; m.userData.o = o; sh.s.add(m); return m; });
-  sh.wfc = ctx.city.shrubMesh; const sm = sh.wfc.material, m = new THREE.Mesh(sh.wfc.geometry, mat({ vertexShader: sm.vertexShader.slice(sm.vertexShader.lastIndexOf('in vec4 aI')), fragmentShader: fs })); m.frustumCulled = false; m.matrixAutoUpdate = false; sh.shrub = m; sh.s.add(m); }
+  for (const o of archMeshes) { const m = new THREE.Mesh(o.geometry, mat({ side: THREE.DoubleSide, vertexShader: `void main(){gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}`, fragmentShader: fs })); m.frustumCulled = false; m.userData.a = o; sh.s.add(m); (sh.arch ||= []).push(m); } if (!ctx.city) return; sh.wfc = ctx.city.shrubMesh; const sm = sh.wfc.material, m = new THREE.Mesh(sh.wfc.geometry, mat({ vertexShader: sm.vertexShader.slice(sm.vertexShader.lastIndexOf('in vec4 aI')), fragmentShader: fs })); m.frustumCulled = false; m.matrixAutoUpdate = false; sh.shrub = m; sh.s.add(m); }
 const v = new THREE.Vector3(), f = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), bm = new THREE.Matrix4();
 function renderShadow(ctx) { if (!gfx(5)) return; const { r, cam } = ctx; cam.getWorldDirection(f); f.y = 0; f.normalize(); const S = U.uSun.value; let i = 0; const keep = [U.uSh0.value, U.uSh1.value]; U.uSh0.value = U.uSh1.value = null;
-  for (const m of sh.jets) { m.matrix.copy(m.userData.o.matrixWorld); m.matrixWorld.copy(m.matrix); } sh.shrub.visible = on(10) && sh.wfc.parent.visible; if (sh.shrub.visible) { sh.shrub.matrix.copy(sh.wfc.matrixWorld); sh.shrub.matrixWorld.copy(sh.shrub.matrix); }
+  for (const m of sh.jets) { m.matrix.copy(m.userData.o.matrixWorld); m.matrixWorld.copy(m.matrix); } for (const m of sh.arch || []) { m.position.copy(m.userData.a.position); m.visible = m.userData.a.visible; } if (sh.shrub) sh.shrub.visible = on(10) && sh.wfc.parent.visible; if (sh.shrub?.visible) { sh.shrub.matrix.copy(sh.wfc.matrixWorld); sh.shrub.matrixWorld.copy(sh.shrub.matrix); }
   for (const [R, ah] of [[70, 58], [560, 470]]) { const c = sh.c[i]; if (i && ctx.fr % 2 && !ctx.fresh) { i++; continue; } c.left = c.bottom = -R; c.right = c.top = R; c.updateProjectionMatrix(); v.copy(cam.position).addScaledVector(f, ah); if (i) v.y -= 70; c.position.copy(v).addScaledVector(S, 1300); c.up.copy(up); c.lookAt(v); c.updateMatrixWorld(); // 그림자가 떨리지 않게 한 칸 단위로 움직인다
     const t = 2 * R / 2048, q = v.clone().applyMatrix4(bm.copy(c.matrixWorld).setPosition(0, 0, 0).invert()); const dx = q.x - Math.round(q.x / t) * t, dy = q.y - Math.round(q.y / t) * t; c.position.addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), -dx).addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1), -dy); c.updateMatrixWorld();
     for (const m of sh.trees) { const u = m.userData.o.userData; m.visible = on(3) && u.d < (i ? 1150 : 330); } sh.jets.forEach(m => m.visible = true); r.setRenderTarget(sh.rt[i]); r.clear(); r.render(sh.s, c); U['uShM' + i].value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); i++; }
   U.uSh0.value = keep[0]; U.uSh1.value = keep[1]; }
 /* ───────── 3단계 물과 반사: 평면 반사 · 코스틱 ───────── */
-import { WATER } from './water.js'; import { wrap } from './course.js'; import { jets } from './sim.js'; import { cullTrees } from './trees.js';
+import { WATER } from './water.js'; import { MAP, wrap } from './course.js'; import { archMeshes } from './arches.js'; import { jets } from './sim.js'; import { cullTrees } from './trees.js';
 const RF = { rt: null, cam: new THREE.PerspectiveCamera(), u: { uRefl: { value: null }, uReflOn: { value: 0 } } }; WATER.uniforms = RF.u; WATER.decl = 'uniform sampler2D uRefl;uniform float uReflOn;';
 WATER.refl = /* glsl */`float rk=mix(1.,3.4,smoothstep(80.,3000.,d));vec3 rf=skyAt(normalize(vec3(r.x,abs(r.y),r.z)),1.);
   if(uG[7]>.5&&uReflOn>.5){vec2 q=gl_FragCoord.xy/uRes;q.y=1.-q.y;q+=vec2(w.x*.55,-abs(w.y)*.9-w.y*.4)*mix(1.,.35,smoothstep(100.,2500.,d))*uG[2];vec3 a=textureLod(uRefl,clamp(q,.002,.998),rk-1.).rgb,b=textureLod(uRefl,clamp(q+vec2(0.,.012*rk*.4),.002,.998),rk-.5).rgb;rf=mix(dec(a),dec(b),.4);}`;
@@ -123,7 +123,7 @@ WATER.bed = /* glsl */`vec3 T=exp(-dep*(1./max(v.y,.25)+1.)*vec3(.34,.075,.055))
 // 강에는 넣지 않는다: 비행 높이에서 화면의 0.2%만 바뀌어 비용만 든다.
 POST.resizers.push((w, h) => { RF.rt?.dispose(); RF.rt = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); });
 const flip = new THREE.Matrix4().makeScale(1, -1, 1);
-function renderReflection(ctx) { const s = wrap(jets[0].s), need = gfx(7) && on(5) && ((s > 2500 && s < 5720) || (s > 8300 && s < 10800)); RF.u.uReflOn.value = need ? 1 : 0; if (!need) return; const { r, cam } = ctx, c = RF.cam; // 수면이 보이는 구간에서만, 절반 해상도로
+function renderReflection(ctx) { const s = wrap(jets[0].s), need = gfx(7) && on(5) && (MAP === 2 || (s > 2500 && s < 5720) || (s > 8300 && s < 10800)); RF.u.uReflOn.value = need ? 1 : 0; if (!need) return; const { r, cam } = ctx, c = RF.cam; // 수면이 보이는 구간에서만, 절반 해상도로
   c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; c.matrixWorld.copy(flip).multiply(cam.matrixWorld).multiply(flip); c.matrixWorldInverse.copy(c.matrixWorld).invert(); c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse); c.position.setFromMatrixPosition(c.matrixWorld);
   U.uClipY.value = -.3; ctx.water.visible = false; RF.u.uRefl.value = null; cullTrees(c, 1500, 0); r.setRenderTarget(RF.rt); r.clear(); r.render(ctx.scene, c); RF.u.uRefl.value = RF.rt.texture; ctx.water.visible = true; U.uClipY.value = -1e5; }
 /* ───────── 4단계 안개와 후처리: 볼류메트릭 포그 · 블룸 · ACES ───────── */

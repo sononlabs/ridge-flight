@@ -1,0 +1,5 @@
+// 협곡을 직접 조종하는 화면 확인: node tools/look.mjs --noshot=1 --script=./canyon-shots.mjs c=map=2
+import { writeFileSync } from 'node:fs';
+export default async ({ send, S, ex, name }) => { const shot = async n => { await new Promise(k => setTimeout(k, 260)); const s = await send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }, S); writeFileSync('shots/' + name + n + '.jpg', Buffer.from(s.data, 'base64')); };
+  await shot(0); await ex(`(()=>{window.requestAnimationFrame=()=>0;const g=__game,cl=v=>Math.max(-1,Math.min(1,v));document.querySelector('#go').click();const j=g.jets[0];window.__to=(s,up)=>{let n=0;while(j.s<s&&n++<9000){const D=160,Y=j.s+200;j.lives=3;j.safe=1;g.stepq({x:cl((Math.atan2(g.cx(j.s+D)-j.pos.x,D)-j.hd)*2.6),y:up?1:cl(Math.atan2(g.cy(Y)-j.pos.y,200)/.6)})}for(let i=0;i<8;i++)g.hud();g.step({x:0,y:0},1)}})()`);
+  let i = 1; for (const [s, up] of [[1330], [2900], [4000], [5250], [7650], [9080], [10330], [11300, 1]]) { await ex(`__to(${s},${up || 0})`); await shot(i++); } };

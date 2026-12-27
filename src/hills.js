@@ -1,6 +1,6 @@
 // 침식 전의 땅. 노이즈는 s 방향으로 한 바퀴마다 이어진다.
 import { L, cx, cy, SLOT, TUN0, TUN1, TUN_Y, TUN_R, CITY0, CITY1, CITY_Y, wrap, smooth, table } from './course.js';
-const hash = (i, j, k) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647 ^ 91138233); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export const hash = (i, j, k) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647 ^ 91138233); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export function noise(x, s, n, k) { // 한 칸 = L/n
   const c = L / n, u = x / c + 1000, v = wrap(s) / c, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
   const f = a*a*a*(a*(a*6-15)+10), g = b*b*b*(b*(b*6-15)+10);

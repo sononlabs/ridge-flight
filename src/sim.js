@@ -1,8 +1,7 @@
-import { L, cx, cy, wrap, table, smooth, TOWER_S, TOWER_R, GAP, MOMENTS } from './course.js';
+import { MAP, LIM, arc, L, cx, cy, wrap, table, smooth, TOWER_S, TOWER_R, GAP, MOMENTS } from './course.js';
 import { floorY as landY } from './terrain.js'; import { on } from './switches.js';
 import * as THREE from 'three'; import { touching } from './hit.js';
 export const LIVES = 3, DEAD = 2;
-const LIM = [[0,190,70],[2500,150,60],[3000,30,40],[3150,11,50],[3680,11,50],[4100,130,60],[5150,110,30],[5500,14,14],[5690,11,11],[6210,11,11],[6500,24,34],[8250,22,34],[8400,0,24],[8560,0,24],[8900,170,50],[10500,170,60],[11200,190,70]];
 // 직접 조종: 좌우는 기수를 돌리는 빠르기, 위아래는 오르내리는 각도. 손을 떼면 그 방향으로 곧장 수평 비행한다.
 const TURN = .95, CLIMB = .6, TOP = 1100; // 가장 높은 산이 약 900m라 어디든 넘어갈 수 있다
 export const heading = s => Math.atan((cx(s + 20) - cx(s - 20)) / 40);
@@ -26,7 +25,7 @@ export function step(dt, t, inp) { const p = jets[0];
     let tx, ty, want = 222;
     if (auto) { tx = Math.sin(t * .23 + j.ph) * lx * (me ? .28 : .62) + (me ? 0 : Math.sin(j.ph * 3) * lx * .3); ty = Math.sin(t * .31 + j.ph * 1.7) * ly * .5; j.ax = (tx - j.x) * .9 - j.vx * 1.7; j.ay = (ty - j.y) * .9 - j.vy * 1.7; }
     else { j.ax = j.ay = j.vx = j.vy = 0; }
-    const burn = me ? (auto ? (sw > 4350 && sw < 5150 || sw > 8900 && sw < 9700) : inp.burn && j.fuel > .02) : (sw > 4400 && sw < 5100 || sw > 8950 && sw < 9700); // 물 위에서 최고 속도
+    const ar = arc(j.s), burn = MAP === 2 ? me && !auto && inp.burn && j.fuel > .02 : me ? (auto ? (sw > 4350 && sw < 5150 || sw > 8900 && sw < 9700) : inp.burn && j.fuel > .02) : (sw > 4400 && sw < 5100 || sw > 8950 && sw < 9700); // 물 위에서 최고 속도
     if (me) j.fuel = Math.min(1, Math.max(0, j.fuel + (burn ? -dt / 9 : dt / 11)));
     want = burn ? 335 : 222; if (!me) want += Math.max(-26, Math.min(20, (p.s + 60 + j.i * 95 - j.s) * .09)) + (j.i === 5 ? 3 : 0);
     if (j.hit > 0) { want = 150; j.hit -= dt; }
@@ -35,10 +34,10 @@ export function step(dt, t, inp) { const p = jets[0];
     j.v += (want - j.v) * dt * (want < j.v ? 1.3 : .8); j.burn += ((burn ? 1 : .24) - j.burn) * dt * 5;
     j.vx += j.ax * dt; j.vy += j.ay * dt; j.x += j.vx * dt; j.y += j.vy * dt;
     if (!hand) { if (Math.abs(j.x) > lx) { const e = Math.sign(j.x) * lx; j.x += (e - j.x) * Math.min(1, dt * 5); if (j.vx * j.x > 0) j.vx *= 1 - dt * 6; } if (Math.abs(j.y) > ly) { j.y += (Math.sign(j.y) * ly - j.y) * Math.min(1, dt * 5); if (j.vy * j.y > 0) j.vy *= 1 - dt * 6; }
-    if (near) j.x *= 1 - dt * 7; j.s += j.v * dt; } else fly(j, inp, dt);
+    if (near) j.x *= 1 - dt * 7; j.s += j.v / ar * dt; } else fly(j, inp, dt);
     const s = j.s, e = 14, gnd = Math.max(0, landY(cx(s) + j.x, s), landY(cx(s + 90) + j.x, s + 90)) + 16, yy = cy(s) + j.y; if (!hand && yy < gnd) { j.y += gnd - yy; j.vy = Math.max(j.vy, 0); }
     const dx = (cx(s+e)-cx(s-e))/(2*e), dy = (cy(s+e)-cy(s-e))/(2*e), c2 = (cx(s+e*4)+cx(s-e*4)-2*cx(s))/(e*e*16), d2 = (cy(s+e*4)+cy(s-e*4)-2*cy(s))/(e*e*16);
-    const alat = hand ? j.turn * j.v * .4 : c2 * j.v * j.v + j.ax * .8, aup = (hand ? j.rise * j.v * .4 : d2 * j.v * j.v + j.ay * .5) + 9.8; j.lat = alat; const G = Math.hypot(alat, aup) / 9.8; j.g += (Math.min(G, 9) - j.g) * Math.min(1, dt * 7);
+    const va = j.v / ar, alat = hand ? j.turn * j.v * .4 : c2 * va * va / ar + j.ax * .8, aup = (hand ? j.rise * j.v * .4 : d2 * va * va + j.ay * .5) + 9.8; j.lat = alat; const G = Math.hypot(alat, aup) / 9.8; j.g += (Math.min(G, 9) - j.g) * Math.min(1, dt * 7);
     const yaw = hand ? -j.hd : -Math.atan2(dx * j.v + j.vx, j.v), pitch = hand ? j.cl : Math.atan2(dy * j.v + j.vy, j.v); j.yaw += (yaw - j.yaw) * Math.min(1, dt * 9); j.pitch += (pitch - j.pitch) * Math.min(1, dt * 9);
     const cap = canRoll ? 1.25 : .61; let rt = Math.max(-cap, Math.min(cap, Math.atan2(alat * .75, Math.max(aup, 7)))); if (roll90) rt = Math.PI / 2 * (j.rs ||= (j.roll < -.1 ? -1 : 1)); else j.rs = 0;
     const w = roll90 || Math.abs(j.roll) > 1.3 ? 13 : 7; j.vr += ((rt - j.roll) * w * w - j.vr * 2 * .62 * w) * dt; j.roll += j.vr * dt;

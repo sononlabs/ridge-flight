@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { U, mat } from './glsl.js';
 import { on } from './switches.js';
 import { quad, pass, QV } from './sky.js';
-import { wrap, TUN0, TUN1, TUN_R, TUN_Y } from './course.js';
+import { MAP, wrap, TUN0, TUN1, TUN_R, TUN_Y } from './course.js';
 const W = 512, H = 2048, FW = 640, FH = 512, LINEAR = { a: null };
 let near, flat, far, aux, tex = {};
 const get = async n => new Uint8Array(await (await fetch(new URL('../data/' + n, import.meta.url)).then(r => { if (!r.ok) throw new Error(n + ' ' + r.status); return r; })).arrayBuffer());
@@ -13,7 +13,7 @@ const T = (d, w, h, f, t, mip) => { if (t === THREE.FloatType && !F32) { d = Uin
 function normals(h, w, H, c, ax) { const o = new Uint8Array(w * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < w; i++) { const k = j*w+i, a = h[j*w+Math.max(0,i-1)], b = h[j*w+Math.min(w-1,i+1)], d = h[((j+H-1)%H)*w+i], e = h[((j+1)%H)*w+i];
   const x = (a-b)/(2*c), z = (e-d)/(2*c), l = 1/Math.hypot(x, 1, z); o[k*4] = (x*l*.5+.5)*255; o[k*4+1] = (z*l*.5+.5)*255; if (ax) { o[k*4+2] = ax[k*2]; o[k*4+3] = ax[k*2+1]; } } return o; }
 export async function loadLand() {
-  const [n, f, r, a] = await Promise.all(['near.bin','flat.bin','far.bin','extra.bin'].map(get)); near = dec(n); flat = dec(f); far = dec(r); aux = a;
+  const [n, f, r, a] = await Promise.all(['near.bin','flat.bin','far.bin','extra.bin'].map(n => get((MAP === 2 ? 'canyon-' : '') + n))); near = dec(n); flat = dec(f); far = dec(r); aux = a;
   for (const [k, d] of [['near', near], ['flat', flat]]) { tex[k] = T(d, W, H, THREE.RedFormat, THREE.FloatType); tex[k + 'N'] = T(normals(d, W, H, 6, aux), W, H, THREE.RGBAFormat, THREE.UnsignedByteType, true); }
   U.uFarH.value = T(far, FW, FH, THREE.RedFormat, THREE.FloatType); U.uFarN.value = T(normals(far, FW, FH, 24), FW, FH, THREE.RGBAFormat, THREE.UnsignedByteType, true); applyLand();
 }
