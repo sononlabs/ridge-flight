@@ -11,7 +11,7 @@ let P, A, pts; export function makeItems(scene) { const g = new THREE.BufferGeom
   pts = new THREE.Points(g, mat({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     vertexShader: `in vec2 aK;out vec2 vK;void main(){vK=aK;vec4 p=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=aK.y<.5?0.:clamp(uRes.y*22./max(-p.z,1.),22.,520.);}`,
     fragmentShader: `in vec2 vK;float bx(vec2 p,vec2 b){vec2 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,q.y),0.);}
-    void main(){vec2 u=(gl_PointCoord*2.-1.)*vec2(1.,-1.)*1.12;vec2 a=abs(u);float h=max(a.x*.866+a.y*.5,a.y)-.86;float w=fwidth(u.x)*1.2,f=1.-smoothstep(-w,w,h),ring=f*smoothstep(-.17-w,-.17+w,h),i;vec3 c=vK.x<.5?vec3(1.,.36,.06):vec3(.1,.75,1.);
+    void main(){vec2 u=(gl_PointCoord*2.-1.)*vec2(1.,-1.)*1.12;vec2 a=abs(u);float h=max(a.x*.866+a.y*.5,a.y)-.86;float w=fwidth(u.x)*1.2,f=1.-smoothstep(-w,w,h),ring=f*smoothstep(-.05-w,-.05+w,h),i;vec3 c=vK.x<.5?vec3(1.,.36,.06):vec3(.1,.75,1.);
     if(vK.x<.5){vec2 q=mat2(.8,.6,-.6,.8)*u;float b=min(bx(q-vec2(0.,-.04),vec2(.1,.38)),length((q-vec2(0.,.34))*vec2(1.,.55))-.1);b=min(b,bx(q-vec2(0.,-.36),vec2(.25,.08)));i=1.-smoothstep(-w,w,b);}
     else{float r=length(u),t=atan(u.y,u.x);i=1.-smoothstep(-w,w,r-.2-.27*pow(abs(cos(t*4.)),3.));}
     float s=.85+.35*sin(uTime*5.);vec3 k=mix(c*.1,c*1.25*s,ring);k=mix(k,vec3(2.4),i);float o=f*max(max(ring,i),.62);if(o<.01)discard;O=vec4(k/max(uExposure,.4)*o,o);}` })); pts.frustumCulled = false; pts.renderOrder = 23; scene.add(pts); }
