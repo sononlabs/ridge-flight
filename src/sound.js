@@ -11,6 +11,10 @@ function build() { try { if (navigator.audioSession) navigator.audioSession.type
 export function sound(on) { want = on; if (on && !a) build(); if (a) on ? a.resume() : a.suspend(); }
 // 전화나 화면 전환으로 멈춘 소리는 다음에 누를 때 되살린다
 for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => { if (want && a && a.state !== 'running') a.resume(); });
+// 기울기로 조종하면 누를 일이 없다. 멈췄거나, 켜졌다고 하면서 시간이 흐르지 않으면(아이폰) 스스로 되살린다. 2초 넘게 안 되면 true.
+let next = 0, seen = -1, dead = 0, still = 0; export function revive() { if (!want || !a || document.hidden) return false; const now = performance.now(); if (now < next) return dead > 4; next = now + 500;
+  if (!live()) { dead++; still = 0; a.resume().catch(() => {}); return dead > 4; } dead = 0; still = a.currentTime === seen ? still + 1 : 0; seen = a.currentTime;
+  if (still > 4) { still = 0; next = now + 4000; a.suspend().then(() => want && a.resume()).catch(() => {}); } return false; }
 export function engine(j, playing) { if (!live()) return; const t = a.currentTime, k = playing && j.dead <= 0 ? 1 : .25; f.frequency.setTargetAtTime(420 + j.burn * 1900, t, .1); g.gain.setTargetAtTime((.2 + j.burn * .3) * k, t, .1); hf.frequency.setTargetAtTime(500 + j.v * 1.9 + j.burn * 500, t, .1); hg.gain.setTargetAtTime((.34 + j.burn * .5) * k, t, .1); lo.frequency.setTargetAtTime(38 + j.v * .12, t, .1); lg.gain.setTargetAtTime(.08 * k, t, .1); }
 export function beep(hz, len = .09, vol = .16) { if (!live()) return; const t = a.currentTime, o = a.createOscillator(), v = a.createGain(); o.type = 'square'; o.frequency.value = hz; v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(v).connect(out); o.start(); o.stop(t + len); }
 // 미사일 경고음. k는 남은 시간(1 멀다, 0 닿기 직전)
