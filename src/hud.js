@@ -1,4 +1,4 @@
-import { E, G, WORDS, GFX } from './switches.js'; import { sound, engine } from './sound.js'; import { cooldown } from './swarm.js';
+import { E, G, WORDS, GFX } from './switches.js'; import { sound, engine } from './sound.js'; import { cooldown } from './swarm.js'; import { tilt, follow, start, stop, awake, rest } from './tilt.js';
 const $ = q => document.querySelector(q);
 export function hud(o) { const st = { stick: { x: 0, y: 0 }, fps: 0 }; let snd = false, ac = 0, n = 0; const paint = () => document.querySelectorAll('[role=switch]').forEach(b => b.setAttribute('aria-checked', !!(b.dataset.k === 'on' ? E : G)[+b.dataset.n]));
   const list = (k, names, el) => { el.innerHTML = names.map((w, i) => `<button role="switch" data-k="${k}" data-n="${i + 1}"><i>${String(i + 1).padStart(2, '0')}</i><span>${w}</span><b></b></button>`).join(''); }; list('on', WORDS, $('#l-on')); list('gfx', GFX, $('#l-gfx')); paint();
@@ -6,10 +6,15 @@ export function hud(o) { const st = { stick: { x: 0, y: 0 }, fps: 0 }; let snd =
   const label = () => { const k = $('#panel').dataset.tab; $('[data-all]').textContent = (k === 'on' ? E : G).slice(1).some(v => v) ? '모두 끄기' : '모두 켜기'; };
   $('#words').onclick = () => { const p = document.body.classList.toggle('open'); $('#words').textContent = p ? '닫기' : '효과 스위치'; $('#panel').inert = !p; }; $('#snd').onclick = () => { snd = !snd; sound(snd); $('#snd').textContent = snd ? '소리 끄기' : '소리 켜기'; };
   const bb = $('#snd').cloneNode(); bb.id = 'blur'; $('#snd').before(bb); st.blur = () => { o.blur(!o.blur()); bt(); }; const bt = () => bb.textContent = o.blur() ? '속도 흐림 끄기' : '속도 흐림 켜기'; bt(); bb.onclick = () => { st.blur(); bb.blur(); };
-  $('#go').onclick = () => { document.body.classList.add('play'); o.start(); $('#go').blur(); }; $('#swarm').onclick = () => { o.swarm(); $('#swarm').blur(); };
+  const tb = $('#tilt'), touch = matchMedia('(pointer:coarse)').matches; let want = touch; const tt = s => tb.textContent = s || (tilt.on ? '기울기 끄기' : '기울기 켜기'); tt();
+  const tiltOn = async () => { want = await start(); tt(want ? '' : '기울기를 쓸 수 없음'); if (!want) setTimeout(tt, 2500); };
+  tb.onclick = () => { if (tilt.on) { stop(); want = false; tt(); } else tiltOn(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && touch && document.body.classList.contains('play')) awake(); });
+  $('#go').onclick = () => { if (touch) awake(); if (want) tiltOn(); document.body.classList.add('play'); o.start(); $('#go').blur(); }; $('#swarm').onclick = () => { o.swarm(); $('#swarm').blur(); };
   for (const [id, k] of [['#burn', 'Space'], ['#roll', 'KeyR']]) { const b = $(id); b.onpointerdown = e => { e.preventDefault(); o.keys[k] = 1; b.setPointerCapture(e.pointerId); }; b.onpointerup = b.onpointercancel = () => o.keys[k] = 0; }
-  const c = $('canvas'); let d = null; c.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') d = [e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (d && e.target === c) { st.stick.x = Math.max(-1, Math.min(1, (e.clientX - d[0]) / 60)); st.stick.y = Math.max(-1, Math.min(1, (d[1] - e.clientY) / 60)); } }); addEventListener('pointerup', e => { if (e.target === c) { d = null; st.stick.x = st.stick.y = 0; } });
+  const c = $('canvas'); let d = null; c.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') d = [e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (d && e.target === c) { st.stick.x = Math.max(-1, Math.min(1, (e.clientX - d[0]) / 60)); st.stick.y = Math.max(-1, Math.min(1, (d[1] - e.clientY) / 60)); } }); addEventListener('pointerup', e => { if (e.target === c) { d = null; st.stick.x = st.stick.y = 0; } }); addEventListener('pointercancel', () => { d = null; st.stick.x = st.stick.y = 0; });
+  st.steer = () => d || !tilt.on ? st.stick : follow(); // 화면을 끄는 동안에는 손가락이 먼저다
   st.bare = ui => { document.body.classList.add('play'); if (!ui) document.body.classList.add('bare'); };
-  st.finish = p => { document.body.classList.remove('play'); $('#title h1').textContent = p === 1 ? '1위로 들어왔습니다' : `${p}위로 들어왔습니다`; $('#go').textContent = '다시 이륙'; };
+  st.finish = p => { rest(); document.body.classList.remove('play'); $('#title h1').textContent = p === 1 ? '1위로 들어왔습니다' : `${p}위로 들어왔습니다`; $('#go').textContent = '다시 이륙'; };
   st.update = (j, p, lap, playing, dt) => { ac += dt; n++; if (ac > .5) { st.fps = Math.round(n / ac); ac = n = 0; $('#fps').textContent = st.fps + ' FPS'; } $('#pos').textContent = p + '위'; $('#kt').textContent = Math.round(j.v * 1.9438) + ' 노트'; $('#lap').textContent = `${lap} / 2 바퀴`; $('#fuel i').style.transform = `scaleX(${j.fuel})`; $('#swarm').style.setProperty('--cd', cooldown() / 7); $('#swarm').disabled = cooldown() > 0; engine(j); };
   return st; }
