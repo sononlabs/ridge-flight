@@ -1,0 +1,4 @@
+// 진짜 키 입력으로 조종 방향을 확인: node tools/look.mjs --noshot=1 --script=./keys-test.mjs k=
+export default async ({ send, S, ex, name }) => { const nap = t => new Promise(k => setTimeout(k, t));
+  for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) { await ex(`document.querySelector('#go').click()`); await nap(200); const a = await ex('(j=>[j.cl,j.hd])(__game.jets[0])'); await send('Input.dispatchKeyEvent', { type: 'keyDown', code, key: code }, S); await nap(600); const b = await ex('(j=>[j.cl,j.hd])(__game.jets[0])'); await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key: code }, S);
+    const v = b[0] - a[0], h = b[1] - a[1]; console.log(name, code, Math.abs(v) > .1 ? (v > 0 ? '상승' : '하강') : Math.abs(h) > .1 ? (h > 0 ? '오른쪽' : '왼쪽') : '반응 없음'); await nap(100); } };
