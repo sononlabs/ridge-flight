@@ -10,11 +10,15 @@ export function hud(o) { const st = { stick: { x: 0, y: 0 }, fps: 0 }; let snd =
   const tiltOn = async () => { want = await start(); tt(want ? '' : '기울기를 쓸 수 없음'); if (!want) setTimeout(tt, 2500); };
   tb.onclick = () => { if (tilt.on) { stop(); want = false; tt(); } else tiltOn(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && touch && document.body.classList.contains('play')) awake(); });
-  $('#go').onclick = () => { if (touch) awake(); if (want) tiltOn(); document.body.classList.add('play'); o.start(); $('#go').blur(); }; $('#swarm').onclick = () => { o.swarm(); $('#swarm').blur(); };
+  $('#go').onclick = () => { if (touch) awake(); if (want) tiltOn(); document.body.classList.add('play'); o.start(); lives(3); $('#go').blur(); }; $('#swarm').onclick = () => { o.swarm(); $('#swarm').blur(); };
   for (const [id, k] of [['#burn', 'Space'], ['#roll', 'KeyR']]) { const b = $(id); b.onpointerdown = e => { e.preventDefault(); o.keys[k] = 1; b.setPointerCapture(e.pointerId); }; b.onpointerup = b.onpointercancel = () => o.keys[k] = 0; }
   const c = $('canvas'); let d = null; c.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') d = [e.clientX, e.clientY]; }); addEventListener('pointermove', e => { if (d && e.target === c) { st.stick.x = Math.max(-1, Math.min(1, (e.clientX - d[0]) / 60)); st.stick.y = Math.max(-1, Math.min(1, (d[1] - e.clientY) / 60)); } }); addEventListener('pointerup', e => { if (e.target === c) { d = null; st.stick.x = st.stick.y = 0; } }); addEventListener('pointercancel', () => { d = null; st.stick.x = st.stick.y = 0; });
   st.steer = () => d || !tilt.on ? st.stick : follow(); // 화면을 끄는 동안에는 손가락이 먼저다
   st.bare = ui => { document.body.classList.add('play'); if (!ui) document.body.classList.add('bare'); };
-  st.finish = p => { rest(); document.body.classList.remove('play'); $('#title h1').textContent = p === 1 ? '1위로 들어왔습니다' : `${p}위로 들어왔습니다`; $('#go').textContent = '다시 이륙'; };
+  const JET = '<svg viewBox="0 0 24 24"><path d="M12 1l2 7 9 6v2l-9-2-.6 5 3 2.6V23L12 22l-4.4 1v-1.4l3-2.6L10 14l-9 2v-2l9-6z"/></svg>'; $('#lives').innerHTML = JET.repeat(3);
+  const lives = n => { [...$('#lives').children].forEach((e, i) => e.classList.toggle('lost', i >= n)); $('#lives').setAttribute('aria-label', `남은 기체 ${n}대`); };
+  st.crash = n => { lives(n); const f = $('#flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); };
+  const CUE = { roll: touch ? '회전을 누르고 계세요' : 'R을 누르고 계세요', hold: '그대로 유지', up: '충돌 위험' }; let cueNow = ''; st.cue = k => { if (k === cueNow) return; cueNow = k; const e = $('#cue'); if (k) e.textContent = CUE[k]; e.dataset.k = k; };
+  st.finish = p => { rest(); document.body.classList.remove('play'); $('#title h1').textContent = !p ? '기체를 모두 잃었습니다' : p === 1 ? '1위로 들어왔습니다' : `${p}위로 들어왔습니다`; $('#go').textContent = '다시 이륙'; };
   st.update = (j, p, lap, playing, dt) => { ac += dt; n++; if (ac > .5) { st.fps = Math.round(n / ac); ac = n = 0; $('#fps').textContent = st.fps + ' FPS'; } $('#pos').textContent = p + '위'; $('#kt').textContent = Math.round(j.v * 1.9438) + ' 노트'; $('#lap').textContent = `${lap} / 2 바퀴`; $('#fuel i').style.transform = `scaleX(${j.fuel})`; $('#swarm').style.setProperty('--cd', cooldown() / 7); $('#swarm').disabled = cooldown() > 0; engine(j); };
   return st; }
