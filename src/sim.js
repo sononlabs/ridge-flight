@@ -4,11 +4,11 @@ import * as THREE from 'three'; import { touching } from './hit.js';
 export const LIVES = 3, DEAD = 2;
 const LIM = [[0,190,70],[2500,150,60],[3000,30,40],[3150,11,50],[3680,11,50],[4100,130,60],[5150,110,30],[5500,14,14],[5690,11,11],[6210,11,11],[6500,24,34],[8250,22,34],[8400,0,24],[8560,0,24],[8900,170,50],[10500,170,60],[11200,190,70]];
 // 직접 조종: 좌우는 기수를 돌리는 빠르기, 위아래는 오르내리는 각도. 손을 떼면 그 방향으로 곧장 수평 비행한다.
-const TURN = .95, CLIMB = .6, CEIL = [[0,340],[5300,340],[6150,215],[8600,215],[9000,340]];
+const TURN = .95, CLIMB = .6, TOP = 1100; // 가장 높은 산이 약 900m라 어디든 넘어갈 수 있다
 export const heading = s => Math.atan((cx(s + 20) - cx(s - 20)) / 40);
-function fly(j, inp, dt) { const s0 = j.s, soft = v => Math.sign(v) * Math.min(1, Math.abs(v)) ** 1.3, X = cx(s0) + j.x, Yw = cy(s0) + j.y, [top] = table(CEIL, s0);
+function fly(j, inp, dt) { const s0 = j.s, soft = v => Math.sign(v) * Math.min(1, Math.abs(v)) ** 1.3, X = cx(s0) + j.x, Yw = cy(s0) + j.y;
   j.turn += (soft(inp.x) * TURN - j.turn) * Math.min(1, dt * 9); j.hd = Math.max(-1.15, Math.min(1.15, j.hd + j.turn * dt));
-  const c0 = j.cl, want = Math.min(soft(inp.y) * CLIMB, (top - Yw) * .012); j.cl += (want - j.cl) * Math.min(1, dt * 3.2); j.rise = (j.cl - c0) / dt;
+  const c0 = j.cl, want = Math.min(soft(inp.y) * CLIMB, (TOP - Yw) * .012); j.cl += (want - j.cl) * Math.min(1, dt * 3.2); j.rise = (j.cl - c0) / dt;
   const f = j.v * Math.cos(j.cl); j.s += f * Math.cos(j.hd) * dt; j.x = X + f * Math.sin(j.hd) * dt - cx(j.s); j.y = Yw + j.v * Math.sin(j.cl) * dt - cy(j.s); }
 export const jets = [], HIST = 170, player = () => jets[0];
 const names = ['나','붉은매','노란벌','검은밤','초록뱀','흰여우'];
@@ -45,7 +45,7 @@ export function step(dt, t, inp) { const p = jets[0];
     j.mach = j.v / 340; j.sweep += (Math.max(j.fold, smooth(.8, .95, j.mach) * .62) - j.sweep) * Math.min(1, dt * 3.4);
     // 기수를 먼저 진행 방향에 맞추고 그 축으로 구른다
     j.q.setFromAxisAngle(Y, j.yaw).multiply(qa.setFromAxisAngle(X, j.pitch + (j.g - 1) * .012)).multiply(qb.setFromAxisAngle(Z, -j.roll)); place(j);
-    if (hand && j.safe <= 0) { let k = touching(j) || (Math.abs(j.x) > lx + 800 ? 'lost' : ''); if (!k) for (const o of jets) if (o.i && !o.out && o.s >= j.s && o.pos.distanceTo(j.pos) < 10) { k = 'jet'; o.hit = 2.4; } if (k) down(j, k); }
+    if (hand && j.safe <= 0) { let k = touching(j); if (!k) for (const o of jets) if (o.i && !o.out && o.s >= j.s && o.pos.distanceTo(j.pos) < 10) { k = 'jet'; o.hit = 2.4; } if (k) down(j, k); }
   } }
 export function down(j, k) { Object.assign(j, { crash: k, dead: DEAD, lives: j.lives - 1, v: 0, vx: 0, vy: 0, mach: 0, g: 1, burn: 0 }); }
 export const rank = () => 1 + jets.filter(j => j.i && !j.out && j.s > jets[0].s).length;

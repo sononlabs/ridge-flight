@@ -1,7 +1,8 @@
 // 충돌: 화면에 보이는 산, 물, 터널, 건물, 다리, 타워와 같은 모양으로 판정한다.
 import * as THREE from 'three'; import { wrap, cx, TUN0, TUN1, TUN_Y, TUN_R, CITY0, CITY_Y, TOWER_S, TOWER_R, GAP } from './course.js';
 import { landY } from './terrain.js'; import { on } from './switches.js';
-const X0 = 51, B = 17, FH = 19; let city = null; export const setCity = d => city = d;
+const X0 = 51, B = 17, FH = 19; let city = null; export const ZONE = 1200; // 코스에서 좌우로 여기까지는 자유롭게 난다
+export const setCity = d => city = d;
 export function solid(x, y, s) { const w = wrap(s);
   if (w > TUN0 - 120 && w < TUN1 + 60) { const r = Math.hypot(x, y - TUN_Y); if (r < TUN_R) return ''; if (w > TUN0 - 20 && w < TUN1 + 20 && r < TUN_R + 25) return 'wall'; }
   if (y < 1.5) return 'water'; if (y < landY(x, s)) return 'land';
@@ -16,6 +17,6 @@ const v = new THREE.Vector3(), PTS = [[0, 0, -8], [0, 0, 6], [7.5, 0, 2], [-7.5,
 export function touching(j) { for (const [x, y, z] of PTS) { v.set(x * (1 - j.fold * .35), y, z).applyQuaternion(j.q); const k = solid(j.pos.x + v.x, j.pos.y + v.y, j.s - v.z); if (k) return k; } return ''; }
 // 앞을 미리 보고 알려 준다: 'roll' 타워 앞, 'hold' 세운 채 유지, 'up' 곧 부딪힘
 export function warn(j) { if (j.dead > 0) return ''; const d = TOWER_S - wrap(j.s);
-  if (on(12) && d > -TOWER_R - 20 && d < 800) return Math.abs(j.roll) > 1.2 && d < 420 ? 'hold' : 'roll';
+  if (on(12) && Math.abs(j.x) < 170 && j.pos.y < CITY_Y + 18 * FH && d > -TOWER_R - 20 && d < 800) return Math.abs(j.roll) > 1.2 && d < 420 ? 'hold' : 'roll';
   for (const t of [.4, .8]) { const f = j.v * t * Math.cos(j.cl); if (solid(j.pos.x + f * Math.sin(j.hd), j.pos.y + j.v * t * Math.sin(j.cl) - 3, j.s + f * Math.cos(j.hd))) return 'up'; }
-  return Math.abs(j.x) > 330 ? 'off' : ''; }
+  return Math.abs(j.x) > ZONE - 250 ? 'off' : ''; }

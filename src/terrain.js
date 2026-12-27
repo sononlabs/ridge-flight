@@ -19,7 +19,8 @@ export async function loadLand() {
 }
 export function applyLand() { const k = on(1) ? 'near' : 'flat'; U.uNearH.value = tex[k]; U.uNearN.value = tex[k + 'N']; }
 const samp = (d, w, h, c, x, s) => { const u = Math.min(w - 1.001, Math.max(0, x / c + w / 2 - .5)), v = wrap(s) / c - .5 + h, i = u | 0, j = v | 0, a = u - i, b = v - j, p = (j % h) * w + i, q = ((j + 1) % h) * w + i; return (d[p]*(1-a)+d[p+1]*a)*(1-b)+(d[q]*(1-a)+d[q+1]*a)*b; };
-export const landY = (x, s) => Math.abs(x) < 1480 ? samp(on(1) ? near : flat, W, H, 6, x, s) : samp(far, FW, FH, 24, x, s);
+// 가까운 지형과 먼 지형을 그림과 같은 폭(1300~1490m)에서 섞는다
+export const landY = (x, s) => { const t = Math.min(1, Math.max(0, (Math.abs(x) - 1300) / 190)), k = t * t * (3 - 2 * t), a = k < 1 ? samp(on(1) ? near : flat, W, H, 6, x, s) : 0; return k ? a + (samp(far, FW, FH, 24, x, s) - a) * k : a; };
 // 비행용 바닥: 터널 구간에서는 언덕이 아니라 터널 바닥을 본다
 export const floorY = (x, s) => { const w = wrap(s); return w > TUN0 - 120 && w < TUN1 + 60 ? TUN_Y - TUN_R : landY(x, s); };
 export const landAux = (x, s, c) => { const i = Math.round(x / 6 + W / 2 - .5), j = Math.floor(wrap(s) / 6) % H; return i < 0 || i >= W ? 0 : aux[(j * W + i) * 2 + c]; };
