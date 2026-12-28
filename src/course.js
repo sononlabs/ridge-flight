@@ -2,7 +2,8 @@
 import { K2, SITES2, SUN2, MOMENTS2, LIM2, CEIL } from './canyon.js'; import { K3, SUN3, MOMENTS3, LIM3, CLOUD } from './clouds3.js';
 export const L = 12288;
 // 맵은 주소의 ?map=2, ?map=3 으로 고른다(도구에서는 환경 변수 MAP). 바꾸면 화면을 다시 연다.
-const PICK = +(globalThis.location ? new URLSearchParams(location.search).get('map') : globalThis.process?.env.MAP); export const MAP = PICK === 2 || PICK === 3 ? PICK : 1;
+const PICK = +(globalThis.location ? new URLSearchParams(location.search).get('map') : globalThis.process?.env.MAP); export const SQUAD = !!globalThis.location && new URLSearchParams(location.search).get('mode') === 'squad'; // 편대 요격 모드는 늘 첫 맵 위에서 한다
+export const MAP = !SQUAD && (PICK === 2 || PICK === 3) ? PICK : 1;
 const NO = MAP !== 1 ? 1e6 : 0; // 두 번째와 세 번째 맵에는 능선 틈, 터널, 도시, 타워가 없다: 닿을 수 없는 거리로 밀어 둔다
 export const SLOT = 3400 + NO, TUN0 = 5700 + NO, TUN1 = 6200 + NO, TUN_Y = 112, TUN_R = 42;
 export const CITY0 = 6430 + NO, CITY1 = 8640 + NO, CITY_Y = 28, TOWER_S = 8480 + NO, TOWER_R = 44, GAP = 13.5;
@@ -11,7 +12,7 @@ const K = MAP === 3 ? K3 : MAP === 2 ? K2 : [ // s, x, y
   [4600,170,95],[5000,20,42],[5400,0,95],[5700,0,TUN_Y],[6200,0,TUN_Y],[6600,0,112],[7300,0,112],[8000,0,116],
   [8480,0,122],[8900,0,95],[9500,110,34],[10200,200,55],[10900,60,150],[11500,-130,190]];
 // 지상 요격 발사대 자리: [거리, 코스에서 좌우로 떨어진 거리]. 평평하고 앞이 1,500m 트인 곳을 재서 골랐다.
-export const SITES = MAP === 3 ? [] : MAP === 2 ? SITES2 : [[750, 50], [1700, -60], [2550, 50], [10500, -60], [11550, -50]];
+export const SITES = MAP === 3 || SQUAD ? [] : MAP === 2 ? SITES2 : [[750, 50], [1700, -60], [2550, 50], [10500, -60], [11550, -50]];
 export const wrap = s => ((s % L) + L) % L;
 function curve(s, c) {
   s = wrap(s); let i = K.length - 1; while (i > 0 && K[i][0] > s) i--;

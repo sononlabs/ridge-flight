@@ -1,6 +1,6 @@
 // 기체를 코드로 만든다. 내 기체는 planes.js에서 고른 것이 들어온다. 기수 -z, 오른쪽 +x, 위 +y. 재질 번호: 0 도장 1 노즐 금속 2 캐노피 3 노즐 속 4 날개 앞전/금속 5 보조 도장
 import * as THREE from 'three';
-class B { constructor() { this.p = []; this.n = []; this.m = []; }
+export class B { constructor() { this.p = []; this.n = []; this.m = []; }
   tri(a, b, c, m, na, nb, nc) { if (!na) { const u = new THREE.Vector3(b[0]-a[0], b[1]-a[1], b[2]-a[2]), v = new THREE.Vector3(c[0]-a[0], c[1]-a[1], c[2]-a[2]); u.cross(v); if (u.lengthSq() < 1e-12) return; u.normalize(); na = nb = nc = [u.x, u.y, u.z]; }
     this.p.push(...a, ...b, ...c); this.n.push(...na, ...nb, ...nc); this.m.push(m, m, m); }
   // 단면을 이어 만든 몸통. st: [z, x, y, 반폭, 반높이, 각짐(2=타원)]

@@ -24,6 +24,9 @@ export const boom = () => noise(1.6, 3.2, 'lowpass', 2400, 90, 1.1);
 // 대공포: 밑에서 울리는 포성, 가까이서 터지는 소리, 맞는 소리
 export const gun = k => { noise(.34, 13, 'lowpass', 1100, 110, .75 * k); noise(.07, 60, 'highpass', 1900, 900, .16 * k); };
 export const crack = k => noise(.42, 9, 'bandpass', 1300, 260, .75 * k);
+// 편대 요격: 기관포 한 발, 작은 폭발
+export const tat = () => noise(.055, 55, 'bandpass', 1500, 620, .2);
+export const burst = k => noise(.55, 7, 'lowpass', 2600, 140, k);
 export const clang = () => { noise(.22, 18, 'bandpass', 3200, 900, .9); beep(210, .16, .3); };
 export const whoosh = (vol = .8) => noise(1.1, 3, 'bandpass', 2600, 420, vol);
 export const pop = () => noise(.3, 13, 'bandpass', 1500, 500, .9);
