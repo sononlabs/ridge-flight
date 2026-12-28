@@ -21,5 +21,9 @@ export function beep(hz, len = .09, vol = .16) { if (!live()) return; const t = 
 export const alarm = k => { beep(1720 - k * 460, .08, .38); navigator.vibrate?.(35); };
 function noise(len, fade, type, f0, f1, vol) { if (!live()) return; const t = a.currentTime, b = a.createBuffer(1, a.sampleRate * len, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / a.sampleRate * fade); const s = a.createBufferSource(), q = a.createBiquadFilter(), v = a.createGain(); s.buffer = b; q.type = type; q.frequency.setValueAtTime(f0, t); q.frequency.exponentialRampToValueAtTime(f1, t + len * .75); v.gain.value = vol; s.connect(q).connect(v).connect(out); s.start(); }
 export const boom = () => noise(1.6, 3.2, 'lowpass', 2400, 90, 1.1);
+// 대공포: 밑에서 울리는 포성, 가까이서 터지는 소리, 맞는 소리
+export const gun = k => { noise(.34, 13, 'lowpass', 1100, 110, .75 * k); noise(.07, 60, 'highpass', 1900, 900, .16 * k); };
+export const crack = k => noise(.42, 9, 'bandpass', 1300, 260, .75 * k);
+export const clang = () => { noise(.22, 18, 'bandpass', 3200, 900, .9); beep(210, .16, .3); };
 export const whoosh = (vol = .8) => noise(1.1, 3, 'bandpass', 2600, 420, vol);
 export const pop = () => noise(.3, 13, 'bandpass', 1500, 500, .9);

@@ -19,4 +19,5 @@ export function touching(j) { for (const [x, y, z] of PTS) { v.set(x * (1 - j.fo
 export function warn(j) { if (j.dead > 0) return ''; const d = TOWER_S - wrap(j.s);
   if (on(12) && Math.abs(j.x) < 170 && j.pos.y < CITY_Y + 18 * FH && d > -TOWER_R - 20 && d < 800) return Math.abs(j.roll) > 1.2 && d < 420 ? 'hold' : 'roll';
   for (const t of MAP === 2 ? [.3, .6] : [.4, .8]) { const f = j.v * t * Math.cos(j.cl), h = j.hd + (MAP === 2 ? j.turn * t * .5 : 0); if (solid(j.pos.x + f * Math.sin(h), j.pos.y + j.v * t * Math.sin(j.cl) - 3, j.s + f * Math.cos(h))) return 'up'; }
+  if (MAP === 3 && offZone(0, j.pos.y, 1)) return 'low';
   return offZone(j.x, j.pos.y, 1) ? 'off' : ''; }

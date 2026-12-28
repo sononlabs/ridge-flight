@@ -1,9 +1,9 @@
 import { MAP, LIM, arc, L, cx, cy, wrap, table, smooth, TOWER_S, TOWER_R, GAP, MOMENTS } from './course.js';
 import { floorY as landY } from './terrain.js'; import { on } from './switches.js';
-import * as THREE from 'three'; import { touching } from './hit.js';
+import * as THREE from 'three'; import { HIGH } from './clouds3.js'; import { touching } from './hit.js';
 export const LIVES = 3, DEAD = 2;
 // 직접 조종: 좌우는 기수를 돌리는 빠르기, 위아래는 오르내리는 각도. 손을 떼면 그 방향으로 곧장 수평 비행한다.
-const TURN = .95, CLIMB = .6, TOP = 1100; // 가장 높은 산이 약 900m라 어디든 넘어갈 수 있다
+const TURN = .95, CLIMB = .6, TOP = MAP === 3 ? HIGH : 1100; // 가장 높은 산이 약 900m라 어디든 넘어갈 수 있다
 export const heading = s => Math.atan((cx(s + 20) - cx(s - 20)) / 40);
 function fly(j, inp, dt) { const s0 = j.s, soft = v => Math.sign(v) * Math.min(1, Math.abs(v)) ** 1.3, X = cx(s0) + j.x, Yw = cy(s0) + j.y;
   j.turn += (soft(inp.x) * TURN - j.turn) * Math.min(1, dt * 9); j.hd = Math.max(-1.15, Math.min(1.15, j.hd + j.turn * dt));
@@ -25,7 +25,7 @@ export function step(dt, t, inp) { const p = jets[0];
     let tx, ty, want = 222;
     if (auto) { tx = Math.sin(t * .23 + j.ph) * lx * (me ? .28 : .62) + (me ? 0 : Math.sin(j.ph * 3) * lx * .3); ty = Math.sin(t * .31 + j.ph * 1.7) * ly * .5; j.ax = (tx - j.x) * .9 - j.vx * 1.7; j.ay = (ty - j.y) * .9 - j.vy * 1.7; }
     else { j.ax = j.ay = j.vx = j.vy = 0; }
-    const ar = arc(j.s), burn = MAP === 2 ? me && !auto && inp.burn && j.fuel > .02 : me ? (auto ? (sw > 4350 && sw < 5150 || sw > 8900 && sw < 9700) : inp.burn && j.fuel > .02) : (sw > 4400 && sw < 5100 || sw > 8950 && sw < 9700); // 물 위에서 최고 속도
+    const ar = arc(j.s), burn = MAP !== 1 ? me && !auto && inp.burn && j.fuel > .02 : me ? (auto ? (sw > 4350 && sw < 5150 || sw > 8900 && sw < 9700) : inp.burn && j.fuel > .02) : (sw > 4400 && sw < 5100 || sw > 8950 && sw < 9700); // 물 위에서 최고 속도
     if (me) j.fuel = Math.min(1, Math.max(0, j.fuel + (burn ? -dt / 9 : dt / 11)));
     want = burn ? 335 : 222; if (!me) want += Math.max(-26, Math.min(20, (p.s + 60 + j.i * 95 - j.s) * .09)) + (j.i === 5 ? 3 : 0);
     if (j.hit > 0) { want = 150; j.hit -= dt; }

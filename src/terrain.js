@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { U, mat } from './glsl.js';
 import { on } from './switches.js';
 import { quad, pass, QV } from './sky.js';
-import { MAP, wrap, TUN0, TUN1, TUN_R, TUN_Y } from './course.js';
+import { CLOUD, CREST } from './clouds3.js'; import { MAP, wrap, TUN0, TUN1, TUN_R, TUN_Y } from './course.js';
 const W = 512, H = 2048, FW = 640, FH = 512, LINEAR = { a: null };
 let near, flat, far, aux, tex = {};
 // 받은 만큼 진행률을 알린다(네 파일 합계 약 6.9MB)
@@ -15,7 +15,7 @@ const T = (d, w, h, f, t, mip) => { if (t === THREE.FloatType && !F32) { d = Uin
 function normals(h, w, H, c, ax) { const o = new Uint8Array(w * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < w; i++) { const k = j*w+i, a = h[j*w+Math.max(0,i-1)], b = h[j*w+Math.min(w-1,i+1)], d = h[((j+H-1)%H)*w+i], e = h[((j+1)%H)*w+i];
   const x = (a-b)/(2*c), z = (e-d)/(2*c), l = 1/Math.hypot(x, 1, z); o[k*4] = (x*l*.5+.5)*255; o[k*4+1] = (z*l*.5+.5)*255; if (ax) { o[k*4+2] = ax[k*2]; o[k*4+3] = ax[k*2+1]; } } return o; }
 export async function loadLand() {
-  const [n, f, r, a] = await Promise.all(['near.bin','flat.bin','far.bin','extra.bin'].map(n => get((MAP === 2 ? 'canyon-' : '') + n))); near = dec(n); flat = dec(f); far = dec(r); aux = a;
+  const [n, f, r, a] = await Promise.all(['near.bin','flat.bin','far.bin','extra.bin'].map(n => get(['', 'canyon-', 'sky-'][MAP - 1] + n))); near = dec(n); flat = dec(f); far = dec(r); aux = a;
   for (const [k, d] of [['near', near], ['flat', flat]]) { tex[k] = T(d, W, H, THREE.RedFormat, THREE.FloatType); tex[k + 'N'] = T(normals(d, W, H, 6, aux), W, H, THREE.RGBAFormat, THREE.UnsignedByteType, true); }
   U.uFarH.value = T(far, FW, FH, THREE.RedFormat, THREE.FloatType); U.uFarN.value = T(normals(far, FW, FH, 24), FW, FH, THREE.RGBAFormat, THREE.UnsignedByteType, true); applyLand();
 }
@@ -56,14 +56,15 @@ void main(){ vec3 p=vP; if(p.x>uHole.x&&p.x<uHole.z&&p.z>uHole.y&&p.z<uHole.w)di
   if(uE[2]<.5&&(abs(p.x)>1400.||length(p.xz-cameraPosition.xz)>5200.))discard;
   float k=farK(p.x);vec4 nm=texture(uNearN,nuv(p.xz));vec4 fm=texture(uFarN,fuv(p.xz));vec2 q=mix(nm.xy,fm.xy,k)*2.-1.;vec3 N=normalize(vec3(q.x,sqrt(max(1.-dot(q,q),.02)),q.y));if(k>.5)nm.a=0.;
   vec3 V=cameraPosition-p;float d=length(V);V/=d;Gr g=ground(p,N,d,nm);
-  vec3 c=lit(g.c,g.n,V,g.r,0.,g.ao,sunVis(p,N),g.sss);
+  ${MAP === 3 ? `float under=smoothstep(${CLOUD - 170}.,${CLOUD + 60}.,p.y);g.ao*=.3+.7*under;` : 'const float under=1.;'}
+  vec3 c=lit(g.c,g.n,V,g.r,0.,g.ao,sunVis(p,N)*under,g.sss);
   O=vec4(air(c,p),1.);}
 `;
 // 산 그늘 지도: 해 쪽으로 걸으며 가장 높은 그림자 선을 찾는다
 export const shadeRT = new THREE.WebGLRenderTarget(640, 640, { type: F32 ? THREE.FloatType : THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 let sm; export function renderShade(r, x, z) {
   sm ||= mat({ depthTest: false, depthWrite: false, vertexShader: QV, fragmentShader: /* glsl */`in vec2 vUv;void main(){vec2 p=uShadeRect.xy+vUv*uShadeRect.zw;vec2 d=normalize(uSun.xz);float tn=uSun.y/length(uSun.xz);float m=-100.,b=0.,t=8.;
-    for(int i=0;i<88;i++){float h=landH(p+d*t)-t*tn;if(h>m){m=h;b=t;}t+=10.+t*.028;if(1100.-t*tn<m)break;}O=vec4(m,b,0.,1.);}` });
+    for(int i=0;i<88;i++){float h=landH(p+d*t)-t*tn;if(h>m){m=h;b=t;}t+=10.+t*.028;if(${MAP === 3 ? CREST : 1100}.-t*tn<m)break;}O=vec4(m,b,0.,1.);}` });
   const S = 7000, q = S / 640 * 4; U.uShadeRect.value.set(Math.round((x - S / 2) / q) * q, Math.round((z - S * .82) / q) * q, S, S); U.uShade.value = null; pass(r, sm, shadeRT); U.uShade.value = shadeRT.texture;
 }
-export { near, flat };
+export { near, flat, far };

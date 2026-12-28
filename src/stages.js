@@ -1,6 +1,7 @@
 // 그래픽 기법 12개를 단계별로 끼운다.
 import { FRAG } from './terrain.js'; import { JETFRAG } from './jets.js'; import { CITYFRAG } from './citybuild.js'; import { makeTextures } from './textures.js';
-import { NOISE } from './glsl.js';
+import { NOISE } from './glsl.js'; import { MAP as PICKED } from './course.js';
+const SNOW = PICKED === 3 ? '.24,.46' : '.60,.74'; // 구름바다의 봉우리는 가파른 면에도 눈이 붙는다
 /* ───────── 1단계 재질: 절차적 노이즈 · 노멀 매핑 · 러프니스 맵 ───────── */
 const BUMP = /* glsl */`vec3 bumpN(vec3 n,vec3 p,float h){vec3 a=dFdx(p),b=dFdy(p);float x=dFdx(h),y=dFdy(h);vec3 r1=cross(b,n),r2=cross(n,a);float det=dot(a,r1);vec3 g=sign(det)*(x*r1+y*r2);return normalize(abs(det)*n-g+1e-9*n);}\n`;
 FRAG.ground = /* glsl */`
@@ -13,7 +14,7 @@ Gr ground(vec3 p,vec3 N,float d,vec4 nm){ Gr g; g.n=N;g.r=.9;g.ao=1.;g.sss=0.;g.
   float a0=smoothstep(.70,.82,s+(k-.5)*.22);                                    // 완만한 곳
   float wf=a0*(abs(p.x)<1500.?smoothstep(.12,.75,textureLod(uForest,vec2(p.x/3072.+.5,-p.z/12288.),0.).r+(k2-.5)*.25):smoothstep(.40,.62,k)*smoothstep(450.,380.,p.y+k*60.));     // 숲 바닥
   float wt=smoothstep(.60,.72,s+(k2-.5)*.1)*smoothstep(.90,.78,s)*smoothstep(.36,.6,nm.z*.6+k*.55); // 바위 밑 돌밭
-  float ws=smoothstep(520.,690.,p.y+(k-.5)*260.)*smoothstep(.60,.74,s+(k2-.5)*.12);
+  float ws=smoothstep(520.,690.,p.y+(k-.5)*260.)*smoothstep(${SNOW},s+(k2-.5)*.12);
   float shore=(1.-smoothstep(2.,9.,p.y+k2*3.))+smoothstep(.12,.36,nm.a)*(1.-smoothstep(.44,.5,nm.a));
   float w[5];w[0]=a0*(1.-wf);w[1]=1.-a0;w[2]=max(wt*.9,clamp(shore,0.,1.));w[3]=wf;w[4]=ws*1.6;
   if(uG[1]<.5){ // 노이즈 그림 없이 고른 색만
@@ -99,7 +100,7 @@ Object.assign(POST.uniforms, AO.u); POST.decl += `uniform sampler2D uAO;`;
 POST.apply += `{float z=textureLod(uDep,vUv,0.).r;if(uG[4]>.5&&z<1.){float a=texture(uAO,vUv).r;float l=dot(c,vec3(.3,.6,.1));c*=mix(a,1.,smoothstep(.5,2.6,l)*.85);}}`;
 // 그림자 지도: 가까운 곳(120m)과 먼 곳(560m)
 const sh = { s: new THREE.Scene(), c: [], rt: [] };
-function initShadow(ctx) { for (const [i, n] of [[0, 2048], [1, 2048]]) { const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; const rt = new THREE.WebGLRenderTarget(n, n, { depthTexture: d, colorSpace: THREE.NoColorSpace, format: THREE.RedFormat }); sh.rt.push(rt); sh.c.push(new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 3000)); U['uSh' + i].value = d; ctx.r.setRenderTarget(rt); ctx.r.clear(); }
+function initShadow(ctx) { for (const [i, n] of [[0, Q.shadow], [1, Q.shadow]]) { const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; const rt = new THREE.WebGLRenderTarget(n, n, { depthTexture: d, colorSpace: THREE.NoColorSpace, format: THREE.RedFormat }); sh.rt.push(rt); sh.c.push(new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 3000)); U['uSh' + i].value = d; ctx.r.setRenderTarget(rt); ctx.r.clear(); }
   const fs = `void main(){O=vec4(1.);}`, jm = mat({ side: THREE.DoubleSide, vertexShader: BODYV, fragmentShader: fs }); sh.jets = ctx.casters.map(o => { const m = new THREE.Mesh(o.geometry, jm); m.frustumCulled = false; m.matrixAutoUpdate = false; m.userData.o = o; sh.s.add(m); return m; });
   const base = mat({ side: THREE.DoubleSide, uniforms: { uOff: { value: 0 } }, vertexShader: TREEV + TREEP + `void main(){gl_Position=projectionMatrix*viewMatrix*vec4(tp(),1.);}`, fragmentShader: fs });
   sh.trees = treeChunks.map(o => { const m = new THREE.Mesh(o.userData.gF, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader })); m.material.uniforms = { ...U, uOff: o.material.uniforms.uOff }; m.frustumCulled = false; m.userData.o = o; sh.s.add(m); return m; });
@@ -107,12 +108,12 @@ function initShadow(ctx) { for (const [i, n] of [[0, 2048], [1, 2048]]) { const 
 const v = new THREE.Vector3(), f = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), bm = new THREE.Matrix4();
 function renderShadow(ctx) { if (!gfx(5)) return; const { r, cam } = ctx; cam.getWorldDirection(f); f.y = 0; f.normalize(); const S = U.uSun.value; let i = 0; const keep = [U.uSh0.value, U.uSh1.value]; U.uSh0.value = U.uSh1.value = null;
   for (const m of sh.jets) { m.matrix.copy(m.userData.o.matrixWorld); m.matrixWorld.copy(m.matrix); } for (const m of sh.arch || []) { m.position.copy(m.userData.a.position); m.visible = m.userData.a.visible; } if (sh.shrub) sh.shrub.visible = on(10) && sh.wfc.parent.visible; if (sh.shrub?.visible) { sh.shrub.matrix.copy(sh.wfc.matrixWorld); sh.shrub.matrixWorld.copy(sh.shrub.matrix); }
-  for (const [R, ah] of [[70, 58], [560, 470]]) { const c = sh.c[i]; if (i && ctx.fr % 2 && !ctx.fresh) { i++; continue; } c.left = c.bottom = -R; c.right = c.top = R; c.updateProjectionMatrix(); v.copy(cam.position).addScaledVector(f, ah); if (i) v.y -= 70; c.position.copy(v).addScaledVector(S, 1300); c.up.copy(up); c.lookAt(v); c.updateMatrixWorld(); // 그림자가 떨리지 않게 한 칸 단위로 움직인다
-    const t = 2 * R / 2048, q = v.clone().applyMatrix4(bm.copy(c.matrixWorld).setPosition(0, 0, 0).invert()); const dx = q.x - Math.round(q.x / t) * t, dy = q.y - Math.round(q.y / t) * t; c.position.addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), -dx).addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1), -dy); c.updateMatrixWorld();
+  for (const [R, ah] of [[70, 58], [560, 470]]) { const c = sh.c[i]; if (i && ctx.fr % Q.farShadow && !ctx.fresh) { i++; continue; } c.left = c.bottom = -R; c.right = c.top = R; c.updateProjectionMatrix(); v.copy(cam.position).addScaledVector(f, ah); if (i) v.y -= 70; c.position.copy(v).addScaledVector(S, 1300); c.up.copy(up); c.lookAt(v); c.updateMatrixWorld(); // 그림자가 떨리지 않게 한 칸 단위로 움직인다
+    const t = 2 * R / Q.shadow, q = v.clone().applyMatrix4(bm.copy(c.matrixWorld).setPosition(0, 0, 0).invert()); const dx = q.x - Math.round(q.x / t) * t, dy = q.y - Math.round(q.y / t) * t; c.position.addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), -dx).addScaledVector(new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1), -dy); c.updateMatrixWorld();
     for (const m of sh.trees) { const u = m.userData.o.userData; m.visible = on(3) && u.d < (i ? 1150 : 330); } sh.jets.forEach(m => m.visible = true); r.setRenderTarget(sh.rt[i]); r.clear(); r.render(sh.s, c); U['uShM' + i].value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); i++; }
   U.uSh0.value = keep[0]; U.uSh1.value = keep[1]; }
 /* ───────── 3단계 물과 반사: 평면 반사 · 코스틱 ───────── */
-import { WATER } from './water.js'; import { MAP, wrap } from './course.js'; import { archMeshes } from './arches.js'; import { jets } from './sim.js'; import { cullTrees } from './trees.js';
+import { Q } from './profile.js'; import { WATER } from './water.js'; import { MAP, wrap } from './course.js'; import { archMeshes } from './arches.js'; import { jets } from './sim.js'; import { cullTrees } from './trees.js';
 const RF = { rt: null, cam: new THREE.PerspectiveCamera(), u: { uRefl: { value: null }, uReflOn: { value: 0 } } }; WATER.uniforms = RF.u; WATER.decl = 'uniform sampler2D uRefl;uniform float uReflOn;';
 WATER.refl = /* glsl */`float rk=mix(1.,3.4,smoothstep(80.,3000.,d));vec3 rf=skyAt(normalize(vec3(r.x,abs(r.y),r.z)),1.);
   if(uG[7]>.5&&uReflOn>.5){vec2 q=gl_FragCoord.xy/uRes;q.y=1.-q.y;q+=vec2(w.x*.55,-abs(w.y)*.9-w.y*.4)*mix(1.,.35,smoothstep(100.,2500.,d))*uG[2];vec3 a=textureLod(uRefl,clamp(q,.002,.998),rk-1.).rgb,b=textureLod(uRefl,clamp(q+vec2(0.,.012*rk*.4),.002,.998),rk-.5).rgb;rf=mix(dec(a),dec(b),.4);}`;
@@ -121,34 +122,34 @@ WATER.bed = /* glsl */`vec3 T=exp(-dep*(1./max(v.y,.25)+1.)*vec3(.34,.075,.055))
   if(uG[8]>.5&&dep<14.&&d<1600.){float s=.11,c0=0.;vec2 q=bp*s;for(int i=0;i<2;i++){float t=uTime*(.55+.2*float(i));vec2 a=q+vec2(vn(q*1.3+t),vn(q*1.3+9.-t))*.9;float n=1.-abs(vn(a*1.7+t*.4)*2.-1.);c0+=pow(n,9.);q=q*1.7+4.;}sand*=1.+(c0*2.9-.55)*smoothstep(0.,1.2,dep)*exp(-dep*.16)*vis*smoothstep(1600.,500.,d);}
   vec3 bed=mix(vec3(.010,.042,.046),sand,T);`;
 // 강에는 넣지 않는다: 비행 높이에서 화면의 0.2%만 바뀌어 비용만 든다.
-POST.resizers.push((w, h) => { RF.rt?.dispose(); RF.rt = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); });
+POST.resizers.push((w, h) => { RF.rt?.dispose(); RF.rt = new THREE.WebGLRenderTarget(w >> Q.refl, h >> Q.refl, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); });
 const flip = new THREE.Matrix4().makeScale(1, -1, 1);
-function renderReflection(ctx) { const s = wrap(jets[0].s), need = gfx(7) && on(5) && (MAP === 2 || (s > 2500 && s < 5720) || (s > 8300 && s < 10800)); RF.u.uReflOn.value = need ? 1 : 0; if (!need) return; const { r, cam } = ctx, c = RF.cam; // 수면이 보이는 구간에서만, 절반 해상도로
+function renderReflection(ctx) { const s = wrap(jets[0].s), need = gfx(7) && on(5) && (MAP === 2 || MAP === 1 && ((s > 2500 && s < 5720) || (s > 8300 && s < 10800))); RF.u.uReflOn.value = need ? 1 : 0; if (!need) return; const { r, cam } = ctx, c = RF.cam; // 수면이 보이는 구간에서만, 절반 해상도로
   c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; c.matrixWorld.copy(flip).multiply(cam.matrixWorld).multiply(flip); c.matrixWorldInverse.copy(c.matrixWorld).invert(); c.projectionMatrix.copy(cam.projectionMatrix); c.projectionMatrixInverse.copy(cam.projectionMatrixInverse); c.position.setFromMatrixPosition(c.matrixWorld);
   U.uClipY.value = -.3; ctx.water.visible = false; RF.u.uRefl.value = null; cullTrees(c, 1500, 0); r.setRenderTarget(RF.rt); r.clear(); r.render(ctx.scene, c); RF.u.uRefl.value = RF.rt.texture; ctx.water.visible = true; U.uClipY.value = -1e5; }
 /* ───────── 4단계 안개와 후처리: 볼류메트릭 포그 · 블룸 · ACES ───────── */
 // 10. 화면의 1/3 크기로 안개 속을 걸으며, 해가 닿는 걸음마다 빛을 더한다. 산 그늘 지도가 빛줄기를 만든다.
 const VF = { a: null, b: null, u: { uVol: { value: null } }, d: { value: new THREE.Vector2() } }; let vm, vb;
-POST.resizers.push((w, h) => { for (const k of ['a', 'b']) { VF[k]?.dispose(); VF[k] = new THREE.WebGLRenderTarget(Math.ceil(w / 3), Math.ceil(h / 3), { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); } });
-POST.pre.push((r, cam, D) => { if (!gfx(10)) return; const H = `in vec2 vUv;uniform sampler2D uDep,uSrc;uniform mat4 uInvP,uInvV;uniform vec2 uD;` + DEPTH;
+POST.resizers.push((w, h) => { for (const k of ['a', 'b']) { VF[k]?.dispose(); VF[k] = new THREE.WebGLRenderTarget(Math.ceil(w / Q.fog), Math.ceil(h / Q.fog), { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); } });
+POST.pre.push((r, cam, D) => { if (!gfx(10) || MAP === 3) return; const H = `in vec2 vUv;uniform sampler2D uDep,uSrc;uniform mat4 uInvP,uInvV;uniform vec2 uD;` + DEPTH;
   vm ||= mat({ depthTest: false, depthWrite: false, uniforms: { ...D }, vertexShader: QV, fragmentShader: H + /* glsl */`
    float dens(vec3 p){float y=max(p.y,0.);float n=vn3(vec3(p.x*.0032,p.y*.007,p.z*.0032)+vec3(uTime*.02,0.,0.));return (exp(-y/95.)*1.15+exp(-y/420.)*.36)*(.45+1.1*n);}
    void main(){vec3 w=wpos(vUv,textureLod(uDep,vUv,0.).r),o=uInvV[3].xyz,d=w-o;float L=length(d);d/=L;L=min(L,4200.);float j=ign(gl_FragCoord.xy);vec3 s=vec3(0.);float T=1.;float mu=dot(d,uSun);
     float g=.74,ph=.18+.55*(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)*.25;vec3 sun=uSunCol*ph*1.35,amb=skyAt(vec3(0.,1.,0.),6.)*.32;float pt=0.;
-    for(int i=0;i<44;i++){float t=pow((float(i)+j)/44.,1.7)*L,dt=t-pt;pt=t;vec3 p=o+d*t;if(p.y<-2.)break;float k=dens(p)*uMist*3.1e-4;float v=uE[6]>.5?shade(p):.55;float a=1.-exp(-k*dt);s+=T*a*(sun*v+amb);T*=1.-a;}
+    for(int i=0;i<${Q.fogN};i++){float t=pow((float(i)+j)/${Q.fogN}.,1.7)*L,dt=t-pt;pt=t;vec3 p=o+d*t;if(p.y<-2.)break;float k=dens(p)*uMist*3.1e-4;float v=uE[6]>.5?shade(p):.55;float a=1.-exp(-k*dt);s+=T*a*(sun*v+amb);T*=1.-a;}
     O=vec4(s,T);}` });
   vb ||= mat({ depthTest: false, depthWrite: false, uniforms: { ...D, uSrc: { value: null }, uD: VF.d }, vertexShader: QV, fragmentShader: H + `float ld(vec2 u){vec4 p=uInvP*vec4(0.,0.,textureLod(uDep,u,0.).r*2.-1.,1.);return min(-p.z/p.w,4200.);}void main(){float z=ld(vUv);vec4 s=vec4(0.);float w=0.;for(int i=-4;i<=4;i++){vec2 u=vUv+uD*float(i);float k=exp(-float(i*i)*.11)*max(1e-4,1.-abs(ld(u)-z)/(z*.12+4.));s+=texture(uSrc,u)*k;w+=k;}O=s/w;}` });
   pass(r, vm, VF.a); for (const [s, d, x, y] of [[VF.a, VF.b, 1, 0], [VF.b, VF.a, 0, 1]]) { vb.uniforms.uSrc.value = s.texture; VF.d.value.set(x / s.width, y / s.height); pass(r, vb, d); } VF.u.uVol.value = VF.a.texture; });
 Object.assign(POST.uniforms, VF.u); POST.decl += `uniform sampler2D uVol;float ldz(vec2 u){vec4 p=uInvP*vec4(0.,0.,textureLod(uDep,u,0.).r*2.-1.,1.);return min(-p.z/p.w,4200.);}
 vec4 upVol(vec2 u){vec2 S=vec2(textureSize(uVol,0)),q=u*S-.5,i=floor(q),f=q-i;float z=ldz(u);vec4 s=vec4(0.);float w=0.;for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec2 c=(i+vec2(x,y)+.5)/S;float k=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)+.02;k*=1./(1.+pow(abs(ldz(c)-z)/(z*.04+1.5),2.));s+=textureLod(uVol,c,0.)*k;w+=k;}return s/max(w,1e-5);}`;
-POST.apply += `if(uG[10]>.5){vec4 v=upVol(vUv);c=c*v.a+v.rgb;}`;
+if (MAP !== 3) POST.apply += `if(uG[10]>.5){vec4 v=upVol(vUv);c=c*v.a+v.rgb;}`;
 // 11. 블룸: 밝은 빛만 골라 점점 작은 그림으로 줄였다가 다시 키우며 번지게 한다
 const BL = { rt: [], u: { uBloom: { value: null } } }; let bd1, bu1; const src = { value: null }, sz = { value: new THREE.Vector2() }, first = { value: 0 };
-POST.resizers.push((w, h) => { BL.rt.forEach(t => t.dispose()); BL.rt = []; for (let k = 0; k < 6; k++) { w = Math.max(4, w >> 1); h = Math.max(4, h >> 1); BL.rt.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); } });
+POST.resizers.push((w, h) => { BL.rt.forEach(t => t.dispose()); BL.rt = []; for (let k = 0; k < Q.bloom; k++) { w = Math.max(4, w >> 1); h = Math.max(4, h >> 1); BL.rt.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); } });
 POST.pre.push((r, cam, D) => { if (!gfx(11)) return; const o = { depthTest: false, depthWrite: false, vertexShader: QV }, u = { uS: src, uZ: sz, uF: first };
   bd1 ||= mat({ ...o, uniforms: u, fragmentShader: `in vec2 vUv;uniform sampler2D uS;uniform vec2 uZ;uniform float uF;vec3 g(vec2 o){vec3 c=min(texture(uS,vUv+o*uZ).rgb,vec3(24.));if(uF>.5){float l=max(c.r,max(c.g,c.b))*uExposure;c*=smoothstep(1.05,3.2,l);c/=1.+.12*dot(c,vec3(.33));}return c;}void main(){vec3 c=g(vec2(0.))*.25+(g(vec2(-1.,-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.))+g(vec2(1.,1.)))*.125+(g(vec2(-2.,0.))+g(vec2(2.,0.))+g(vec2(0.,-2.))+g(vec2(0.,2.)))*.0625;O=vec4(max(c,0.),1.);}` });
   bu1 ||= mat({ ...o, transparent: true, blending: THREE.AdditiveBlending, uniforms: u, fragmentShader: `in vec2 vUv;uniform sampler2D uS;uniform vec2 uZ;void main(){vec3 c=vec3(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)c+=texture(uS,vUv+vec2(x,y)*uZ).rgb*float((2-abs(x))*(2-abs(y)));O=vec4(c/16.*.85,1.);}` });
-  let s = D.uCol.value, w = U.uRes.value.x, h = U.uRes.value.y; BL.rt.forEach((t, k) => { src.value = s; sz.value.set(1 / w, 1 / h); first.value = k ? 0 : 1; pass(r, bd1, t); s = t.texture; w = t.width; h = t.height; }); for (let k = 5; k > 0; k--) { src.value = BL.rt[k].texture; sz.value.set(1 / BL.rt[k].width, 1 / BL.rt[k].height); pass(r, bu1, BL.rt[k-1]); } BL.u.uBloom.value = BL.rt[0].texture; });
+  let s = D.uCol.value, w = U.uRes.value.x, h = U.uRes.value.y; BL.rt.forEach((t, k) => { src.value = s; sz.value.set(1 / w, 1 / h); first.value = k ? 0 : 1; pass(r, bd1, t); s = t.texture; w = t.width; h = t.height; }); for (let k = Q.bloom - 1; k > 0; k--) { src.value = BL.rt[k].texture; sz.value.set(1 / BL.rt[k].width, 1 / BL.rt[k].height); pass(r, bu1, BL.rt[k-1]); } BL.u.uBloom.value = BL.rt[0].texture; });
 Object.assign(POST.uniforms, BL.u); POST.decl += `uniform sampler2D uBloom;`; POST.apply += `if(uG[11]>.5)c+=texture(uBloom,vUv).rgb*.16;`;
 // 12. ACES 필름 톤매핑(Stephen Hill 근사): 밝은 곳은 색을 잃지 않고 눕고, 어두운 곳은 눌린다
 POST.decl += `vec3 aces(vec3 c){c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}`;
