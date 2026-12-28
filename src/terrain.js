@@ -5,7 +5,9 @@ import { quad, pass, QV } from './sky.js';
 import { MAP, wrap, TUN0, TUN1, TUN_R, TUN_Y } from './course.js';
 const W = 512, H = 2048, FW = 640, FH = 512, LINEAR = { a: null };
 let near, flat, far, aux, tex = {};
-const get = async n => new Uint8Array(await (await fetch(new URL('../data/' + n, import.meta.url)).then(r => { if (!r.ok) throw new Error(n + ' ' + r.status); return r; })).arrayBuffer());
+// 받은 만큼 진행률을 알린다(네 파일 합계 약 6.9MB)
+const TOTAL = 2097152 * 3 + 655360; let gotB = 0; const get = async n => { const r = await fetch(new URL('../data/' + n, import.meta.url)); if (!r.ok) throw new Error(n + ' ' + r.status); if (!r.body) return new Uint8Array(await r.arrayBuffer());
+  const q = [], rd = r.body.getReader(); let len = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; q.push(value); len += value.length; gotB += value.length; window.__load?.(.16 + .5 * Math.min(1, gotB / TOTAL)); } const o = new Uint8Array(len); let at = 0; for (const c of q) { o.set(c, at); at += c.length; } return o; };
 const dec = b => Float32Array.from(new Uint16Array(b.buffer), v => v / 40 - 100);
 // 32비트 실수 그림을 부드럽게 읽지 못하는 기기(일부 휴대폰)는 16비트로 바꿔 담는다. ?half=1 로 시험한다.
 const F32 = !new URLSearchParams(location.search).has('half') && !!document.createElement('canvas').getContext('webgl2')?.getExtension('OES_texture_float_linear');
