@@ -25,7 +25,9 @@ export function makeFx(scene) {
   spray = new THREE.Mesh(sg, mat({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide, vertexShader: `in vec4 aS;out vec4 vS;out vec3 vP;void main(){vS=aS;vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
     fragmentShader: /* glsl */`in vec4 vS;in vec3 vP;void main(){float n=fbm(vec2(vS.w*.11,vS.y*2.6-vS.x*1.5))*.65+vn(vec2(vS.w*.9,vS.y*14.))*.35;float a=vS.z*smoothstep(.12+vS.y*.62,.62+vS.y*.5,n+.16)*(1.-vS.y*.6)*smoothstep(1.,.55,vS.x);if(a<.01)discard;float m=max(dot(normalize(vP-cameraPosition),uSun),0.);vec3 c=uSunCol*(.42+.5*pow(m,6.))+skyAt(vec3(0,1,0),6.)*.6;O=vec4(air(c,vP),a*.8);}` })); spray.frustumCulled = false; spray.renderOrder = 13; scene.add(spray); spray.userData.S = S;
 }
-const wet = []; const v = new THREE.Vector3();
+// 날개 구름막을 고른 기체의 날개 폭에 맞춘다
+let w0 = 0; export function fitFx() { const t = groups[0].m.tips[0], o = sheets[0]; w0 ||= o.geometry.parameters.width / 1.75; o.scale.x = t[0] / w0; z0 ??= t[2]; o.position.z = t[2] - z0; }
+let z0; const wet = []; const v = new THREE.Vector3();
 export function stepFx(dt, t, overWater) { const j = jets[0], S = spray.userData.S; const k = overWater(j) && j.v > 255 && j.pos.y < 95 ? 1 : 0; wet.unshift({ x: j.pos.x, z: j.pos.z, k, t, s: j.s }); if (wet.length > S * 1.2) wet.pop(); }
 export const clearFx = () => { wet.length = 0; };
 export function syncFx(base, t, E, a1 = 1) { const mixv = (a, b) => b + (a - b) * a1; // a1: 직전 걸음(0)과 지금 걸음(1) 사이

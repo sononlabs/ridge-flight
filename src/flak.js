@@ -1,7 +1,7 @@
 // 지상 대공포: 구름 밑에서 사선으로 쏘아 올린다. 시험 사격 몇 발이 휘어 오르며 길을 알려 주고, 겨냥이 굳은 뒤 본 사격이 그 길로 몰린다.
-import * as THREE from 'three'; import { mat } from './glsl.js'; import { jets, down, heading } from './sim.js'; import { add } from './swarm.js'; import { L, cx, cy } from './course.js'; import { FLAK3, CLOUD } from './clouds3.js'; import { GUN } from './cloud.js'; import { C } from './combat.js';
+import * as THREE from 'three'; import { mat } from './glsl.js'; import { jets, down, heading } from './sim.js'; import { add } from './swarm.js'; import { L, cx, cy } from './course.js'; import { FLAK3, CLOUD } from './clouds3.js'; import { GUN } from './cloud.js'; import { C } from './combat.js'; import { full } from './planes.js';
 export const SPEED = 820, HIT = 8.5, DMG = 34, G = 700, F = { lines: [], shells: [], danger: 0, track: false, hits: 0 }; const LEAN = .86, LOW = CLOUD - 130, done = FLAK3.map(() => -1), v = new THREE.Vector3(), w = new THREE.Vector3(), vel = new THREE.Vector3(), rnd = k => (Math.random() - .5) * k; let far = 0, hurt = 0, ring = 0, clock = 0;
-export function resetFlak() { F.lines.length = F.shells.length = 0; F.danger = F.hits = 0; F.track = false; done.fill(-1); far = 0; hurt = 0; C.armor = 100; for (const g of GUN) g.i = 0; }
+export function resetFlak() { F.lines.length = F.shells.length = 0; F.danger = F.hits = 0; F.track = false; done.fill(-1); far = 0; hurt = 0; C.armor = full(); for (const g of GUN) g.i = 0; }
 const dirOf = (lean, back = .1) => new THREE.Vector3(Math.sin(lean), Math.cos(lean), back).normalize();
 function spawn(kind, side, S, hard) { const put = (lean, off, o = {}) => F.lines.push({ S, off, d: dirOf(lean), q: new THREE.Vector3(), st: 0, t: 0, n: 0, kind, side, hard, ...o });
   if (kind === 1) { put(LEAN * side, 0); if (hard) put(LEAN * side, side * 78); } if (kind === 2) { put(LEAN, 0); put(-LEAN, 0); if (hard) put(0, 0); } if (kind === 3) for (const k of hard ? [-2, -1, 0, 1, 2] : [-1, 0, 1]) put(LEAN * side, k * 88);
@@ -13,7 +13,7 @@ function shoot(l, mode) { const p = l.b ? l.b.clone() : base(l, new THREE.Vector
   const vv = to.sub(p).divideScalar(T).clone(); vv.y += G * T / 2; F.shells.push({ p, v: vv, end: false, life: T + .1 + Math.random() * (mode === 1 ? .75 : .5), harm: mode === 1, big: mode > 0, k: Math.random(), tr: mode === 2 || Math.random() < .3, t: 0 }); if (F.shells.length > 420) F.shells.shift(); }
 const tang = l => { const T = Math.max(.35, base(l, w).distanceTo(l.q) / SPEED); (l.e ||= new THREE.Vector3()).copy(l.q).sub(w).divideScalar(T); l.e.y -= G * T / 2; l.e.normalize(); };
 function burst(p, near) { add(p, .35, near ? 8 : 6, 2); for (let k = 0; k < (near ? 3 : 1); k++) add(v.copy(p).add(w.set(rnd(9), rnd(9), rnd(9))), 1.6 + Math.random() * 1.4, 5 + Math.random() * 6, 3, new THREE.Vector3(rnd(16), rnd(12), rnd(16))); }
-export function stepFlak(dt, playing) { clock += dt; const p = jets[0], live = playing && p.dead <= 0; hurt -= dt; F.danger = 0; F.track = false; if (p.dead > 0) C.armor = 100;
+export function stepFlak(dt, playing) { clock += dt; const p = jets[0], live = playing && p.dead <= 0; hurt -= dt; F.danger = 0; F.track = false; if (p.dead > 0) C.armor = full();
   const f = p.v * Math.cos(p.cl), slope = Math.tan(p.hd) - Math.tan(heading(p.s)), sy = Math.tan(p.cl) - (cy(p.s + 20) - cy(p.s - 20)) / 40, vs = Math.max(120, f * Math.cos(p.hd)); vel.set(f * Math.sin(p.hd), p.v * Math.sin(p.cl), -f * Math.cos(p.hd));
   if (live && p.safe <= 0) FLAK3.forEach(([a, kind, side], i) => { const n = Math.round((p.s - a) / L), S = a + n * L, D = S - p.s; if (n < 0 || done[i] === n || D < 60 || D > vs * (kind === 4 ? 3.4 : 3)) return; done[i] = n; if (D > vs * 1.9) spawn(kind, side, S, n > 0); });
   // 멀리서 쏘아 올리는 포화. 길에서 바깥쪽으로 기울어 있어 맞지 않는다.
