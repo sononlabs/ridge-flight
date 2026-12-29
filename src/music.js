@@ -1,0 +1,21 @@
+// 배경 음악. 녹음 파일 없이 코드로 만든 곡이다. 장면의 세기(1 잔잔함, 2 전투, 3 보스)에 따라 악기가 늘어난다.
+import { line } from './sound.js'; import { icon } from './icons.js';
+const KEY = 'ridge-music'; let on = true, bus = null, at = 0, k = 0, want = 0, lv = 0, bpm = 124; try { on = localStorage.getItem(KEY) !== 'off'; } catch {}
+const hz = n => 440 * 2 ** ((n - 69) / 12);
+// 화음 진행: 마디마다 [밑음, 세 음]. 보스는 반음 부딪히는 진행으로 바꾼다
+const CALM = [[38, 62, 65, 69], [34, 62, 65, 70], [41, 60, 65, 69], [36, 60, 64, 67], [38, 62, 65, 69], [43, 62, 67, 70], [34, 62, 65, 70], [33, 61, 64, 69]], BOSS = [[38, 62, 65, 69], [39, 63, 67, 70], [38, 62, 65, 69], [36, 60, 63, 67], [38, 62, 65, 69], [39, 63, 67, 70], [34, 62, 65, 70], [33, 61, 64, 67]];
+const ARP = [1, 2, 3, 2, 1, 3, 2, 3, 1, 2, 3, 2, 3, 2, 1, 2], LEAD = [[0, 81, 6], [6, 79, 2], [8, 77, 4], [12, 76, 4], [16, 74, 8], [26, 76, 2], [28, 77, 4], [32, 81, 6], [38, 82, 2], [40, 81, 4], [44, 77, 4], [48, 79, 12]];
+let nz = null; function noise(a) { if (nz?.sampleRate !== a.sampleRate) { nz = a.createBuffer(1, a.sampleRate / 2, a.sampleRate); const d = nz.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } return nz; }
+function tone(a, out, type, f, t, len, vol, cut, slide) { const o = a.createOscillator(), g = a.createGain(), q = a.createBiquadFilter(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + len); q.type = 'lowpass'; q.frequency.setValueAtTime(cut, t); q.frequency.exponentialRampToValueAtTime(Math.max(80, cut * .3), t + len); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.012, len * .2)); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(q).connect(g).connect(out); o.start(t); o.stop(t + len + .02); }
+function hiss(a, out, t, len, vol, type, f) { const s = a.createBufferSource(), q = a.createBiquadFilter(), g = a.createGain(); s.buffer = noise(a); q.type = type; q.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len); s.connect(q).connect(g).connect(out); s.start(t, Math.random() * .2, len + .02); }
+// 16분음표 하나를 놓는다
+export function put(a, out, i, t, lv, d) { const q = i % 16, bar = Math.floor(i / 16), C = (lv > 2 ? BOSS : CALM)[bar % 8], late = bar % 8 >= 4;
+  if (q === 0) for (const n of C.slice(1)) for (const e of [-.06, .06]) tone(a, out, 'sawtooth', hz(n - 12 + e), t, d * 16, .055, lv > 1 ? 900 : 620);
+  if (lv < 2 ? q % 8 === 0 || q === 6 : q % 2 === 0) tone(a, out, 'sawtooth', hz(C[0] + (q % 8 === 6 && lv > 1 ? 12 : 0)), t, d * (lv < 2 ? 3 : 1.7), .3, lv > 2 ? 900 : 560);
+  if (lv > 1 || q % 2 === 0) tone(a, out, 'square', hz(C[ARP[q]] + (lv > 1 && late ? 12 : 0)), t, d * 1.5, lv > 1 ? .06 : .05, lv > 1 ? 2600 : 1500);
+  if (lv > 1) { if (q % 4 === 0) tone(a, out, 'sine', 150, t, .2, .8, 900, 42); if (q === 4 || q === 12) { hiss(a, out, t, .16, .34, 'bandpass', 1900); tone(a, out, 'triangle', 210, t, .09, .22, 1200, 130); } if (q % 2 === 0) hiss(a, out, t, q % 4 === 2 ? .09 : .03, .13, 'highpass', 7600); if (bar % 4 === 3 && q > 11) hiss(a, out, t, .08, .16 + (q - 12) * .06, 'bandpass', 1500); } else if (q === 0 || q === 10) tone(a, out, 'sine', 110, t, .2, .4, 600, 44);
+  if (lv > 1 && (late || lv > 2)) for (const [p, n, l] of LEAD) if (p === i % 64) tone(a, out, 'sawtooth', hz(n - (lv > 2 ? 12 : 0)), t, d * l * 1.15, .1, 2200); }
+export const music = v => { want = v; };
+// 화면을 그릴 때마다 불러 앞으로 0.2초치를 미리 놓는다
+export function playMusic() { const c = line(); if (!c) return; const { a, out } = c; if (!bus) { bus = a.createGain(); bus.gain.value = 0; bus.connect(out); } const t = a.currentTime, go = on && want > 0; bus.gain.setTargetAtTime(go ? .45 : 0, t, go ? .4 : .25); if (!go) { at = 0; return; } if (at < t) { if (!at || t - at > .3) { k = 0; lv = want; } at = t + .05; } const d = 60 / bpm / 4; while (at < t + .2) { if (k % 16 === 0 && lv !== want) { lv = want; k = 0; } put(a, bus, k++, at, lv, d); at += d; } }
+export function musicButton() { const s = document.querySelector('#snd'), b = s.cloneNode(); b.id = 'mus'; b.removeAttribute('style'); s.before(b); const p = () => icon(b, 'note', on ? '배경 음악 켜짐' : '배경 음악 꺼짐', !on); p(); b.onclick = () => { on = !on; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch {} p(); b.blur(); }; }

@@ -8,6 +8,7 @@ function build() { try { if (navigator.audioSession) navigator.audioSession.type
   // 작은 스피커에서도 들리는 높이의 배기음
   hf = a.createBiquadFilter(); hf.type = 'bandpass'; hf.frequency.value = 900; hf.Q.value = .6; hg = a.createGain(); hg.gain.value = 0; s.connect(hf).connect(hg).connect(out); s.start();
   lo = a.createOscillator(); lo.type = 'sawtooth'; lg = a.createGain(); lg.gain.value = 0; const h = a.createBiquadFilter(); h.type = 'lowpass'; h.frequency.value = 240; lo.connect(h).connect(lg).connect(out); lo.start(); }
+export const line = () => live() ? { a, out } : null; // 배경 음악이 같은 출력을 쓴다
 export function sound(on) { want = on; if (on && !a) build(); if (a) on ? a.resume() : a.suspend(); }
 // 전화나 화면 전환으로 멈춘 소리는 다음에 누를 때 되살린다
 for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, () => { if (want && a && a.state !== 'running') a.resume(); });
