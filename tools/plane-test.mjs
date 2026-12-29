@@ -7,6 +7,6 @@ export default async ({ send, S, ex, name }) => { const nap = t => new Promise(k
   await ex(`location.reload()`); await nap(500); for (let i = 0; i < 120 && !(await ex('!!window.__ready')); i++) await nap(150); await nap(700); ok('새로고침해도 남음', await st(), [1, '독수리', '독수리']);
   await click('#go'); await nap(400); ok('독수리로 시작', await ex(`[document.body.classList.contains('play'),__game.C.missile,__game.C.armor,document.querySelectorAll('#armor i').length]`), [true, 4, 168, document_map(await ex('document.body.dataset.map'))]);
   await key('ArrowRight', 39); ok('비행 중에는 안 바뀜', await st(), [1, '독수리', '독수리']); const s = await send('Page.captureScreenshot', { format: 'jpeg', quality: 90 }, S); writeFileSync('shots/' + name + '.jpg', Buffer.from(s.data, 'base64'));
-  ok('독수리는 미사일 한 발을 버팀', await ex(`(()=>{const g=__game,j=g.jets[0],hit=()=>{j.safe=0;g.shots.length=0;g.shots.push({p:j.pos.clone(),v:j.pos.clone().set(0,0,-200),t:1,foe:true,tg:j,q:j.q.clone(),from:g.jets[1]});for(let i=0;i<3;i++)g.stepq({x:0,y:0})};const a=j.lives;hit();const b=j.lives;hit();return [a,b,j.lives]})()`), [3, 3, 2]);
+  ok('독수리는 미사일 두 발을 버팀', await ex(`(()=>{const g=__game,j=g.jets[0],hit=()=>{j.safe=0;g.shots.length=0;g.shots.push({p:j.pos.clone(),v:j.pos.clone().set(0,0,-200),t:1,foe:true,tg:j,q:j.q.clone(),from:g.jets[1]});for(let i=0;i<3;i++)g.stepq({x:0,y:0})};const a=j.lives;hit();const b=j.lives;hit();const c=j.lives;hit();return [a,b,c,j.lives]})()`), [3, 3, 3, 2]);
   console.log(name, bad ? `실패 ${bad}건` : '모두 통과'); };
 const document_map = m => m === '3' ? 5 : 3;
