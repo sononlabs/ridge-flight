@@ -2,7 +2,7 @@
 import * as THREE from 'three'; import { PHONE } from './profile.js';
 const items = {}, made = {}; export const LITE = PHONE && new URLSearchParams(location.search).get('kit') !== 'hi';
 // 점 하나 16바이트: 자리 3×int16, 법선 3×int8, 재질, 그늘, 모서리, 밝기 차이
-export async function loadKit(...sets) { await Promise.all(sets.map(async s => { const r = await fetch(new URL(`../data/${s}-${LITE ? 'lo' : 'hi'}.bin`, import.meta.url)); if (!r.ok) throw new Error(s + ' 모델 ' + r.status); add(await r.arrayBuffer()); })); }
+export async function loadKit(...sets) { await Promise.all(sets.map(async s => { const r = await fetch(new URL(`../data/${s}-${LITE ? 'lo' : 'hi'}.bin`, import.meta.url), { cache: 'no-cache' }); if (!r.ok) throw new Error(s + ' 모델 ' + r.status); add(await r.arrayBuffer()); })); }
 export function add(b) { const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); for (const k in h) items[k] = [b, 4 + n, h[k]]; return Object.keys(h); }
 export function part(name) { if (made[name]) return made[name]; const [b, o, [nv, ni, at, ia, k]] = items[name], d = new DataView(b, o + at), P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), M = new Uint8Array(nv * 4), O = new Uint8Array(nv * 4);
   for (let i = 0, q = 0; i < nv; i++, q += 16) { for (let c = 0; c < 3; c++) { P[i * 3 + c] = d.getInt16(q + c * 2, true) * k; N[i * 4 + c] = d.getInt8(q + 6 + c); O[i * 4 + c] = d.getUint8(q + 10 + c); } M[i * 4] = d.getUint8(q + 9); }

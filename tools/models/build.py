@@ -11,6 +11,6 @@ for group, parts in (('foe', foes.ALL), ('jet', EXTRA)):
     out = {}
     for name, f in parts.items():
         if only and name not in only: continue
-        t = time.time(); d = 1 if HI else .62 if name[:2] in MINE else .3; k = f(d); v, i = k.bake(rays=40 if HI else 28, reach=.09 if name == 'balloon' else .22 if name in ('ship', 'body', 'wingL', 'wingR', 'bomber') else .3, floor=.32); out[name] = (v, i)
+        t = time.time(); d = 1 if HI else .62 if name[:2] in MINE else .3; k = f(d); v, i = k.bake(rays=40 if HI else 28, reach=.22 if name in ('ship', 'body', 'wingL', 'wingR', 'bomber', 'raider', 'cruiser') else .3, floor=.32); out[name] = (v, i)
         print('%-8s 꼭짓점 %6d 삼각형 %6d  %.1f초' % (name, len(v), len(i) // 3, time.time() - t), flush=True)
     if out: p = os.path.join(root, 'data' if not only else 'shots', '%s-%s.bin' % (group, which)); pack(p, out); print('저장', p, os.path.getsize(p))
