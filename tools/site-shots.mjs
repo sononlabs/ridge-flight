@@ -10,4 +10,4 @@ export default async ({ send, S, ex, name, W, H }) => { const shot = async n => 
   // 발사대를 가까이서 본다
   await ex('__game.ctx.blur=false');
   for (const [n, i, dx, back, up] of [['앞', 1, -16, 62, 17], ['옆', 3, 26, 40, 14]]) { await ex(`(async()=>{const g=__game,{landY}=await import('/src/terrain.js'),{SITES}=await import('/src/course.js'),j=g.jets[0],[a,x]=SITES[${i}];g.shots.length=0;j.s=a-${back};j.x=x+${dx}+g.cx(a)-g.cx(j.s);j.y=landY(g.cx(a)+x,a)+${up}-g.cy(j.s);j.hd=${-dx}/${back}*.5;j.cl=-.12;j.safe=2;g.step({x:0,y:0},1);j.dead=0;})()`); await shot('차량' + n); }
-  console.log(name, '소리', JSON.stringify(await ex(`({n:__o.filter(o=>o[1]==='square').length,state:[...new Set(__o.map(o=>o[0]))],hz:__o.filter(o=>o[1]==='square').map(o=>o[2]),btn:document.querySelector('#snd').textContent})`))); };
+  console.log(name, '소리', JSON.stringify(await ex(`({n:__o.filter(o=>o[1]==='square').length,state:[...new Set(__o.map(o=>o[0]))],hz:__o.filter(o=>o[1]==='square').map(o=>o[2]),btn:document.querySelector('#snd').getAttribute('aria-label')})`))); };

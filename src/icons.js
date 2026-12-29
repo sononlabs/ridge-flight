@@ -1,0 +1,4 @@
+// 화면 버튼의 단순한 선 아이콘. 글자는 읽어 주는 이름과 마우스를 올렸을 때의 설명으로만 남긴다.
+const P = { fx: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', close: 'M6 6l12 12M18 6L6 18', blur: 'M3 7h12M7 12h14M3 17h9', cfg: 'M3 7.5h18v10H3zM6.5 11h.01M10 11h.01M13.5 11h.01M17 11h.01M8 14.5h8', snd: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11', mute: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5', pause: 'M8.500 5.500v13M15.500 5.500v13', tilt: 'M8.500 4.500h7v15h-7zM4.500 8.500a8 8 0 0 0 0 7M19.500 8.500a8 8 0 0 1 0 7' };
+export const svg = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+export function icon(b, n, label, off) { const k = n + label + !!off; if (b.dataset.ic === k) return; b.dataset.ic = k; b.innerHTML = svg(n); b.setAttribute('aria-label', label); b.title = label; b.classList.toggle('off', !!off); }
