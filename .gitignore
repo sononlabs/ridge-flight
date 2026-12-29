@@ -1,3 +1,4 @@
 shots/
 media/*.jpg
 !media/share.jpg
+__pycache__/

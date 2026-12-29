@@ -1,5 +1,5 @@
 import * as THREE from 'three'; import { mat, U } from './glsl.js'; import { Q } from './profile.js'; import { on } from './switches.js';
-import { landY, landAux } from './terrain.js'; import { MAP, L, cx, SLOT, TUN0, TUN1, CITY0, CITY1, SITES } from './course.js'; import { noise } from './hills.js';
+import { culls, landY, landAux } from './terrain.js'; import { MAP, L, cx, SLOT, TUN0, TUN1, CITY0, CITY1, SITES } from './course.js'; import { noise } from './hills.js';
 // 가문비나무: 뾰족한 가지 층을 쌓는다. 멀면 단순한 두 층
 function pine(tiers, seg) { const p = [], n = [], t = []; const rnd = k => { const x = Math.sin(k * 91.7) * 43758.5; return x - Math.floor(x); };
   for (let q = 0; q < tiers; q++) { const y0 = .1 + q / tiers * .8, y1 = Math.min(1, y0 + 1.55 / tiers), r = .205 * (1 - q / tiers * .9) + .012; for (let k = 0; k < seg; k++) { const a = (k + q*.5) / seg * 6.283, b = (k + 1 + q*.5) / seg * 6.283, m = (a + b) / 2, jit = i => .72 + .5 * rnd(q * 13 + i % seg), A = [Math.cos(a)*r*jit(k), y0 - .02*rnd(k+q), Math.sin(a)*r*jit(k)], C = [Math.cos(b)*r*jit(k+1), y0 - .02*rnd((k+1)%seg+q), Math.sin(b)*r*jit(k+1)], M = [Math.cos(m)*r*.62, y0 + .035, Math.sin(m)*r*.62], T = [0, y1, 0];
@@ -25,6 +25,6 @@ export function makeTrees(scene) { scn = scene; if (MAP === 3) return 0; const c
     const M = mk(0); const o = new THREE.Mesh(g(gN), M); o.userData = { gN: o.geometry, gF: g(gF), x: (i + .5) * CH - 1536, s: (j + .5) * CH, y: (y0 + y1) / 2, r: Math.hypot(CH * .72, (y1 - y0) / 2) }; o.frustumCulled = false; o.renderOrder = 1; scene.add(o); chunks.push(o); }
   return total; }
 const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
-export function cullTrees(cam, reach = Q.tree, lod = Q.lod) { fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const vis = on(3);
+export function cullTrees(cam, reach = Q.tree, lod = Q.lod) { fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const vis = on(3); for (const f of culls) f(fr, cam);
   for (const o of chunks) { const u = o.userData, off = Math.round((cam.position.z + u.s) / L) * L; o.material.uniforms.uOff.value = off; sp.center.set(u.x, u.y, off - u.s); sp.radius = u.r; const d = sp.center.distanceTo(cam.position); o.visible = vis && d < reach && fr.intersectsSphere(sp); o.geometry = d < lod ? u.gN : u.gF; u.d = d; } }
 export { chunks as treeChunks };

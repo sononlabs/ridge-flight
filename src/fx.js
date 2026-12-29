@@ -1,9 +1,9 @@
-import * as THREE from 'three'; import { mat } from './glsl.js'; import { jets, HIST } from './sim.js'; import { groups } from './jets.js';
+import * as THREE from 'three'; import { mat } from './glsl.js'; import { jets, HIST } from './sim.js'; import { groups } from './jets.js'; import { Q } from './profile.js';
 // 날개 끝 와류: 지난 170걸음의 날개 끝을 잇는 띠
-const N = 12 * HIST * 2; let P, D, A, rib; const cones = [], sheets = []; let spray;
+const STEP = Q.trail, PTS = Math.floor((HIST - 1) / STEP) + 1, N = 12 * PTS * 2; let P, D, A, rib; const cones = [], sheets = []; let spray;
 export function makeFx(scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', P = new THREE.BufferAttribute(new Float32Array(N*3), 3)); g.setAttribute('aDir', D = new THREE.BufferAttribute(new Float32Array(N*3), 3)); g.setAttribute('aS', A = new THREE.BufferAttribute(new Float32Array(N*4), 4));
-  const ix = []; for (let r = 0; r < 12; r++) for (let k = 0; k < HIST - 1; k++) { const a = (r*HIST + k) * 2; ix.push(a, a+1, a+2, a+1, a+3, a+2); } g.setIndex(ix);
+  const ix = []; for (let r = 0; r < 12; r++) for (let k = 0; k < PTS - 1; k++) { const a = (r*PTS + k) * 2; ix.push(a, a+1, a+2, a+1, a+3, a+2); } g.setIndex(ix);
   rib = new THREE.Mesh(g, mat({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide, vertexShader: /* glsl */`in vec3 aDir;in vec4 aS;out vec4 vS;out vec3 vP;void main(){float age=aS.y;vec3 p=position;float c=smoothstep(.15,1.,age);p+=c*1.5*(vec3(vn(vec2(aS.w*.05,1.)),vn(vec2(aS.w*.05,9.)),vn(vec2(aS.w*.04,17.)))-.5)*2.;
     vec3 v=normalize(cameraPosition-p);float d=length(cameraPosition-p);vec3 s=normalize(cross(aDir,v)+1e-5);p+=s*aS.x*max(mix(.1,.78,sqrt(age)),d*.0007);vP=p;vS=vec4(aS.xyz,smoothstep(6.,22.,d));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: /* glsl */`in vec4 vS;in vec3 vP;void main(){if(vP.y<uClipY)discard;float e=1.-vS.x*vS.x;float a=e*vS.z*pow(max(1.-vS.y,0.),1.3)*vS.w*(1.-.35*vS.y*vn(vP.xz*.7+vP.y));if(a<.004)discard;vec3 v=normalize(vP-cameraPosition);float m=max(dot(v,uSun),0.);
@@ -31,11 +31,12 @@ let z0; const wet = []; const v = new THREE.Vector3();
 export function stepFx(dt, t, overWater) { const j = jets[0], S = spray.userData.S; const k = overWater(j) && j.v > 255 && j.pos.y < 95 ? 1 : 0; wet.unshift({ x: j.pos.x, z: j.pos.z, k, t, s: j.s }); if (wet.length > S * 1.2) wet.pop(); }
 export const clearFx = () => { wet.length = 0; };
 export function syncFx(base, t, E, a1 = 1) { const mixv = (a, b) => b + (a - b) * a1; // a1: 직전 걸음(0)과 지금 걸음(1) 사이
-  rib.visible = E[7] > 0; if (rib.visible) { let q = 0; jets.forEach(j => { for (const w of ['a', 'b']) for (let k = 0; k < HIST; k++) { const h = j.hist[Math.min(k, j.hist.length - 1)], n = j.hist[Math.min(k + 1, j.hist.length - 1)] || h; if (!h) { A.array.fill(0, q * 4, q * 4 + 8); q += 2; continue; } const p = h[w], o = n[w], st = Math.min(1, .16 + Math.max(0, h.g - 1.2) / 4.3);
-    for (const sd of [-1, 1]) { P.array.set([mixv(p.x, o.x), mixv(p.y, o.y), mixv(p.z, o.z) + base], q*3); D.array.set([p.x-o.x, p.y-o.y, p.z-o.z], q*3); A.array.set([sd, k / (HIST-1), st, -p.z], q*4); q++; } } }); P.needsUpdate = D.needsUpdate = A.needsUpdate = true; }
+  rib.visible = E[7] > 0; if (rib.visible) { let q = 0; const X = P.array, Y = D.array, Z = A.array; for (const j of jets) { const H = j.hist, n = H.length - 1; for (let w = 0; w < 2; w++) for (let k = 0; k < PTS; k++) { if (n < 0) { Z.fill(0, q * 4, q * 4 + 8); q += 2; continue; }
+      const i = Math.min(k * STEP, n), h = H[i], m = H[Math.min(i + 1, n)], p = w ? h.b : h.a, o = w ? m.b : m.a, st = Math.min(1, .16 + Math.max(0, h.g - 1.2) / 4.3), x = o.x + (p.x - o.x) * a1, y = o.y + (p.y - o.y) * a1, z = o.z + (p.z - o.z) * a1 + base;
+      for (let sd = -1; sd < 2; sd += 2) { let e = q * 3; X[e] = x; X[e + 1] = y; X[e + 2] = z; Y[e] = p.x - o.x; Y[e + 1] = p.y - o.y; Y[e + 2] = p.z - o.z; e = q++ * 4; Z[e] = sd; Z[e + 1] = k / (PTS - 1); Z[e + 2] = st; Z[e + 3] = -p.z; } } } P.needsUpdate = D.needsUpdate = A.needsUpdate = true; }
   jets.forEach((j, i) => { const k = E[7] ? Math.min(1, Math.max(0, (j.g - 4.6) / 1.4)) : 0; sheets[i].visible = k > .01; sheets[i].material.uniforms.uK.value = k; });
   const m = jets[0].mach, k = E[9] ? Math.min(1, Math.max(0, (m - .88) / .07)) : 0; cones[0].visible = k > .01; cones[0].material.uniforms.uK.value = k;
-  const S = spray.userData.S, p = spray.geometry.attributes.position, a = spray.geometry.attributes.aS; let any = 0;
+  const S = spray.userData.S, p = spray.geometry.attributes.position, a = spray.geometry.attributes.aS; let any = 0; if (!(E[9] > 0) || !wet.some(h => h.k)) { spray.visible = false; return; }
   for (let w = 0; w < 2; w++) for (let i = 0; i < S; i++) { const h = wet[Math.min(i + 3, wet.length - 1)], h2 = wet[Math.min(i + 4, wet.length - 1)]; for (let y = 0; y < 5; y++) { const q = (w*S + i)*5 + y, sd = w ? 1 : -1; if (!h) { a.setW(q, 0); a.setZ(q, 0); continue; } const g = Math.min(1, (t - h.t + (1 - a1) / 60) / 1.9), H = 30 * 4 * (g * .86 + .06) * (1 - g * .86 - .06), u = y / 4; any += h.k;
     p.setXYZ(q, mixv(h.x, h2.x) + sd * (7 + g * 13 + u * u * 7), u * H, mixv(h.z, h2.z) + base + u * 3); a.setXYZW(q, g, u, h.k * (E[9] ? 1 : 0), h.s + sd * 300); } }
   spray.visible = any > 0 && E[9] > 0; p.needsUpdate = a.needsUpdate = true; }

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { Q } from './profile.js';
 import { U, mat } from './glsl.js';
 import { on } from './switches.js';
 import { quad, pass, QV } from './sky.js';
@@ -34,21 +34,25 @@ Gr ground(vec3 p,vec3 N,float d,vec4 nm){ Gr g; g.n=N;g.r=.9;g.ao=1.;g.sss=0.;g.
   float wr=smoothstep(.84,.76,s+(k-.5)*.1),wf=smoothstep(.45,.6,k)*step(p.y,430.),ws=smoothstep(560.,680.,p.y+k*120.)*smoothstep(.62,.75,s);
   g.c=mix(mix(mix(grass,forest,wf),rock,wr),snow,ws);return g;}
 ` };
+// 카메라가 바뀔 때마다 안 보이는 것을 끄는 함수들
+export const culls = [];
 export function terrain(scene) {
-  const N = 192, pos = [], idx = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) pos.push(i - N / 2, 0, j - N / 2);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; (i + j) % 2 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b); }
-  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(idx), rings = [];
-  for (let k = 0; k < 7; k++) {
+  const N = Q.grid, K = Q.rings, pos = [], sets = [0, N / 4 - 3].map(() => [[], [], [], []]); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) pos.push(i - N / 2, 0, j - N / 2);
+  // 네 조각으로 나눠 보이는 쪽만 그린다. 두 번째 겹부터는 안쪽 겹이 덮는 가운데를 비워 둔다.
+  sets.forEach((four, h) => { const e = h ? N / 4 - 3 : 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const X = i - N / 2, Z = j - N / 2; if (X >= -e && X < e && Z >= -e && Z < e) continue; const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; four[(X < 0 ? 0 : 1) + (Z < 0 ? 0 : 2)].push(...((i + j) % 2 ? [a, c, b, b, c, d] : [a, c, d, a, d, b])); } });
+  const P = new THREE.Float32BufferAttribute(pos, 3), geo = sets.map(four => four.map(ix => new THREE.BufferGeometry().setAttribute('position', P).setIndex(ix))), rings = [], bits = [], box = new THREE.Box3();
+  for (let k = 0; k < K; k++) {
     const u = { uRing: { value: new THREE.Vector4() }, uHole: { value: new THREE.Vector4(1, 1, 0, 0) }, uTun: { value: 0 } };
     const m = mat({ uniforms: { ...u, uTexC: U.uTexC, uTexN: U.uTexN }, vertexShader: /* glsl */`uniform vec4 uRing;out vec3 vP; 
       void main(){vec2 q=position.xz;vec2 w=uRing.xy+q*uRing.z;vec2 a=abs(w-cameraPosition.xz)/(uRing.z*${N / 2}.);float mo=smoothstep(.72,.94,max(a.x,a.y));
       vec2 odd=fract(q*.5)*2.;q-=odd*mo;w=uRing.xy+q*uRing.z;float h=landH(w);
       if(uE[2]<.5&&uRing.z<30.)h=landH(w);vP=vec3(w.x,h,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
       fragmentShader: `in vec3 vP;uniform vec4 uHole;uniform float uTun;uniform sampler2DArray uTexC,uTexN;` + FRAG.ground + FRAG.main });
-    const e = new THREE.Mesh(g, m); e.frustumCulled = false; e.renderOrder = 2; e.userData = u; scene.add(e); rings.push(e);
+    rings.push(u); geo[k ? 1 : 0].forEach((g, q) => { const e = new THREE.Mesh(g, m); e.frustumCulled = false; e.renderOrder = 2; e.userData = { u, k, q }; scene.add(e); bits.push(e); });
   }
-  return cam => { let px, pz, ph = 0; for (let k = 0; k < 7; k++) { const c = 2 * 2 ** k, u = rings[k].userData, x = Math.round(cam.x / (2 * c)) * 2 * c, z = Math.round(cam.z / (2 * c)) * 2 * c; u.uRing.value.set(x, z, c, k);
-    if (k) u.uHole.value.set(px - ph + c * .3, pz - ph + c * .3, px + ph - c * .3, pz + ph - c * .3); px = x; pz = z; ph = c * N / 2; u.uTun.value = Math.round((-cam.z - 6000) / 12288) * 12288; rings[k].visible = on(2) || k < 6; } };
+  culls.push(fr => { for (const e of bits) { const { u, k, q } = e.userData, R = u.uRing.value, h = R.z * N / 2 + R.z * 2; box.min.set(q & 1 ? R.x - R.z * 2 : R.x - h, -80, q & 2 ? R.y - R.z * 2 : R.y - h); box.max.set(q & 1 ? R.x + h : R.x + R.z * 2, 1600, q & 2 ? R.y + h : R.y + R.z * 2); e.visible = (on(2) || k < K - 1) && fr.intersectsBox(box); } });
+  return cam => { let px, pz, ph = 0; for (let k = 0; k < K; k++) { const c = 2 * 2 ** k, u = rings[k], x = Math.round(cam.x / (2 * c)) * 2 * c, z = Math.round(cam.z / (2 * c)) * 2 * c; u.uRing.value.set(x, z, c, k);
+    if (k) u.uHole.value.set(px - ph + c * .3, pz - ph + c * .3, px + ph - c * .3, pz + ph - c * .3); px = x; pz = z; ph = c * N / 2; u.uTun.value = Math.round((-cam.z - 6000) / 12288) * 12288; } };
 }
 FRAG.main = /* glsl */`
 void main(){ vec3 p=vP; if(p.x>uHole.x&&p.x<uHole.z&&p.z>uHole.y&&p.z<uHole.w)discard; if(p.y<uClipY)discard;
