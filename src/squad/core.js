@@ -1,52 +1,109 @@
 // 편대 요격의 규칙. 화면과 소리를 모르고, 일어난 일은 S.ev에 쌓는다. 그래서 브라우저 없이도 시험할 수 있다.
-// 놀이판 좌표: u 오른쪽(m), w 화면 위쪽(m), 가운데가 0. 판은 배경 위를 SCROLL 속도로 나아간다.
-import { WAVES, PATHS, END } from './waves.js';
-export const LEN = 95, SCROLL = 80, S0 = 9750, INTRO = 1.8;
-export const RULE = { r: 2.5, speed: 96, grip: 15, gun: .1, bullet: 300, armor: 3, lives: 3, roll: .6, rest: 3, hurt: 1.3, back: 2.4, maxMine: 90, maxFoe: 120 };
-export const FOES = { scout: { hp: 2, r: 7, score: 100, v: 82 }, fighter: { hp: 5, r: 8.8, score: 300, v: 0, stay: 3.1, shots: [.75, 1.15, 1.55], shot: 64 } };
-export const S = { on: false, half: 75, t: 0, s: S0, me: null, mine: [], foe: [], foes: [], ev: [] };
-let next = 0, routes = {};
-const say = (...e) => S.ev.push(e);
+// 놀이판 좌표: u 오른쪽(m), w 화면 위쪽(m), 가운데가 0. y는 싸움 높이에서 위로(m), 뒤 시점 구간에서만 움직인다.
+import { WAVES, PATHS, PARTS, REAR, BOSS, S0 } from './waves.js';
+export { S0, BOSS }; export const LEN = 95, INTRO = 1.8, FAR = 620;
+export const RULE = { r: 2.5, speed: 96, gun: .1, bullet: 300, armor: 3, lives: 3, roll: .6, rest: 3, hurt: 1.3, back: 2.4, grip: 15, maxMine: 110, maxFoe: 120, graze: 8, rockets: 12, rocket: 10, power: 4 };
+// hp 체력 · r 맞는 반폭 · box [가로, 세로] 반폭 · score 점수 · gain 특수 게이지(%) · low 땅이나 물 위
+export const FOES = { scout: { hp: 2, r: 7, score: 100, v: 82, gain: 1.1 }, fighter: { hp: 5, r: 8.8, score: 300, stay: 3.1, shots: [.75, 1.15, 1.55], shot: 64, gain: 2.4 }, lancer: { hp: 4, r: 8, score: 250, dash: 185, gain: 2 },
+  turret: { hp: 12, r: 9, score: 500, low: 1, shot: 52, gain: 4 }, ship: { hp: 40, box: [9, 22], score: 1500, low: 1, shot: 56, gain: 9 }, bomber: { hp: 90, box: [27, 10], score: 3000, stay: 13, shot: 48, gain: 14 },
+  mine: { hp: 3, r: 7, score: 100, gain: .8, still: 1 }, balloon: { hp: 8, r: 11, score: 300, gain: 2, still: 1 }, gun: { hp: 150, r: 9, score: 2500, shot: 62, gain: 12, part: 1 }, core: { hp: 600, r: 13, score: 10000, shot: 52, gain: 0, part: 1 } };
+export const S = { on: false, half: 75, t: 0, s: S0, v: 80, rear: 0, cine: 0, fog: 0, calm: 0, me: null, mine: [], foe: [], foes: [], rocks: [], items: [], boss: null, ev: [] };
+// 그림 쪽이 채우는 것: 땅 위의 적이 놀이판 어디에 보이는지, 뒤 시점에서 움직일 수 있는 폭
+export const eye = { place(f) { f.w = LEN * 1.3; }, move(f, dt) { f.w -= (S.v + (f.kind === 'ship' ? 14 : 0)) * .46 * dt; }, lane: () => [30, 13] };
+let next = 0, part = 0, rear = 0, routes = {}; const say = (...e) => S.ev.push(e), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turn = d => Math.atan2(Math.sin(d), Math.cos(d));
 // 길을 같은 간격의 점으로 바꿔 둔다. 그래야 굽은 곳에서도 빠르기가 고르다.
-function route(p, flip) { const P = p.map(([u, w]) => [u * S.half * (flip ? -1 : 1), w * LEN]), out = [], raw = [], n = P.length, at = i => P[Math.max(0, Math.min(n - 1, i))];
+function route(p, flip) { const P = p.map(([u, w]) => [u * S.half * (flip ? -1 : 1), w * LEN]), out = [], raw = [], n = P.length, at = i => P[clamp(i, 0, n - 1)];
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < 40; k++) { const t = k / 40, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; raw.push([0, 1].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t))); } raw.push(P[n - 1]);
   let left = 0; out.push(raw[0]); for (let i = 1; i < raw.length; i++) { let [x, y] = raw[i - 1]; const [X, Y] = raw[i]; let l = Math.hypot(X - x, Y - y); while (left + l >= 2) { const f = (2 - left) / l; x += (X - x) * f; y += (Y - y) * f; out.push([x, y]); l = Math.hypot(X - x, Y - y); left = 0; } left += l; } return out; }
-function along(f, d, o) { const R = f.route, i = Math.max(0, d / 2), k = Math.min(R.length - 2, i | 0), t = Math.min(1, i - k); o.u = R[k][0] + (R[k + 1][0] - R[k][0]) * t + f.du; o.w = R[k][1] + (R[k + 1][1] - R[k][1]) * t + f.dw; return d / 2 > R.length - 1; }
-function spawn(W) { const K = FOES[W.foe], g = { n: 0, left: 0, down: 0 }, put = o => { const f = { kind: W.foe, hp: K.hp, age: 0, g, u: 0, w: 999, pu: 0, pw: 999, yaw: Math.PI, bank: 0, flash: 0, du: 0, dw: 0, wait: 0, shot: 0, warn: 0, ...o }; g.n++; g.left++; S.foes.push(f); };
-  const get = fl => routes[W.path + (fl ? '-' : '')] ||= route(PATHS[W.path], fl), gap = 15 / K.v; // 앞뒤 간격 15m
-  if (W.form === 'slots') W.at.forEach(([u, w], i) => put({ slot: [u * S.half, w * LEN], side: u < 0 || !u && i % 2 ? -1 : 1, wait: i * .12 }));
-  else for (let i = 0; i < W.n; i++) { if (W.form === 'v') { const row = Math.ceil(i / 2), sd = i % 2 ? -1 : 1; put({ route: get(0), du: sd * row * S.half * .17, wait: row * .16 }); } else if (W.form === 'wall') put({ route: get(0), du: (i - (W.n - 1) / 2) * S.half * 1.6 / (W.n - 1), wait: i % 2 * .1 }); else if (W.form === 'pincer') put({ route: get(i % 2), wait: (i >> 1) * gap }); else put({ route: get(W.flip), wait: i * gap }); } S.total += g.n; }
-export function start(half = 75) { next = 0; routes = {}; Object.assign(S, { on: true, over: '', half, t: -INTRO, s: S0, mine: [], foe: [], foes: [], ev: [], total: 0, kills: 0, hits: 0, wipes: 0, score: 0, chain: 0, best: 0, chainT: 0, end: 0,
-  me: { u: 0, w: -52, pu: 0, pw: -52, vu: 0, vw: 0, bank: 0, armor: RULE.armor, lives: RULE.lives, safe: 0, roll: 0, rest: 0, spin: 0, dir: 1, gun: 0, dead: 0 } }); }
-export const mult = () => Math.min(8, 1 + Math.floor(S.chain / 5));
-function hurt(k) { const m = S.me; if (m.safe > 0 || m.roll > 0 || m.dead > 0) return false; S.hits++; S.chain = 0; m.armor--; if (m.armor > 0) { m.safe = RULE.hurt; say('hurt', m.u, m.w, k); return true; } m.lives--; m.dead = 1.5; S.foe.length = 0; say('dead', m.u, m.w); return true; }
-export function hit(f, d) { f.hp -= d; f.flash = 1; if (f.hp > 0) return; f.gone = true; S.kills++; S.chain++; S.best = Math.max(S.best, S.chain); S.chainT = 3; S.score += FOES[f.kind].score * mult(); say('kill', f.u, f.w, f); f.g.down++; if (f.g.down === f.g.n) { S.wipes++; S.score += 1000; say('wipe'); } }
-// inp: x, y 방향(-1~1) · du, dw 손가락으로 끈 거리(m) · roll 구르기를 눌렀나
-export function step(dt, inp) { const m = S.me, H = S.half - 3; S.t += dt; S.s += SCROLL * dt; m.pu = m.u; m.pw = m.w;
+function along(f, d) { const R = f.route, i = Math.max(0, d / 2), k = Math.min(R.length - 2, i | 0), t = Math.min(1, i - k); f.u = R[k][0] + (R[k + 1][0] - R[k][0]) * t + f.du; f.w = R[k][1] + (R[k + 1][1] - R[k][1]) * t + f.dw; return d / 2 > R.length - 1; }
+function add(kind, g, o) { const f = { kind, hp: FOES[kind].hp, age: 0, g, u: 0, w: 999, y: 0, pu: 0, pw: 999, py: 0, yaw: Math.PI, bank: 0, flash: 0, du: 0, dw: 0, wait: 0, shot: 0, warn: 0, ...o }; g.n++; S.total++; S.foes.push(f); return f; }
+function spawn(W) { const K = FOES[W.foe], g = { n: 0, down: 0, gift: W.gift }, put = o => add(W.foe, g, o), get = fl => routes[W.path + (fl ? '-' : '')] ||= route(PATHS[W.path], fl), gap = 15 / K.v; // 앞뒤 간격 15m
+  if (W.form === 'ground') W.at.forEach(u => { const f = put({ u: u * S.half }); eye.place(f); f.pu = f.u; f.pw = f.w; });
+  else if (W.form === 'slots') W.at.forEach(([u, w], i) => put({ slot: [u * S.half, w * LEN], side: u < 0 || !u && i % 2 ? -1 : 1, wait: i * (W.foe === 'lancer' ? .28 : .12) }));
+  else for (let i = 0; i < W.n; i++) { if (W.form === 'v') { const row = Math.ceil(i / 2), sd = i % 2 ? -1 : 1; put({ route: get(0), du: sd * row * S.half * .17, wait: row * .16 }); } else if (W.form === 'wall') put({ route: get(0), du: (i - (W.n - 1) / 2) * S.half * 1.6 / (W.n - 1), wait: i % 2 * .1 }); else if (W.form === 'pincer') put({ route: get(i % 2), wait: (i >> 1) * gap }); else put({ route: get(W.flip), wait: i * gap }); } }
+export function start(half = 75) { next = part = rear = 0; routes = {}; Object.assign(S, { on: true, over: '', half, t: -INTRO, s: S0, v: 80, rear: 0, cine: 0, fog: 0, calm: 0, mine: [], foe: [], foes: [], rocks: [], items: [], boss: null, ev: [], total: 0, kills: 0, hits: 0, wipes: 0, grazes: 0, specials: 0, score: 0, chain: 0, best: 0, chainT: 0, end: 0,
+  me: { u: 0, w: -52, y: 0, pu: 0, pw: -52, py: 0, vu: 0, vw: 0, vy: 0, bank: 0, armor: RULE.armor, lives: RULE.lives, power: 1, gauge: 0, safe: 0, roll: 0, rest: 0, spin: 0, dir: 1, gun: 0, dead: 0 } }); }
+export const mult = () => Math.min(8, 1 + Math.floor(S.chain / 5)), fighting = () => S.calm <= 0 && S.fog < .05 && S.cine < .05;
+const live = f => !f.gone && f.age > 0 && !f.flee && !f.shut && f.y > -14 && f.w < (S.rear > .5 ? FAR : LEN * 1.12);
+function inside(f, u, w, y = 0, pad = 0) { const K = FOES[f.kind], [a, b] = K.box || [K.r, K.r], z = f.z || 1; return Math.abs(f.u - u) < a * z + pad && Math.abs(f.w - w) < b * z + pad && Math.abs(f.y - y) < (K.r || 10) + pad + (K.box ? 6 : 0); }
+function hurt(k) { const m = S.me; if (m.safe > 0 || m.roll > 0 || m.dead > 0 || !fighting()) return false; S.hits++; S.chain = 0; m.armor--; if (m.armor > 0) { m.safe = RULE.hurt; say('hurt', m.u, m.w, k); return true; } m.lives--; m.dead = 1.5; m.power = Math.max(1, m.power - 1); S.foe.length = 0; say('dead', m.u, m.w); return true; }
+const charge = n => { const m = S.me; if (m.gauge >= 100) return; m.gauge = Math.min(100, m.gauge + n); if (m.gauge >= 100) say('ready'); };
+// 전멸 선물. 이미 가득 찬 것이면 쓸모 있는 것으로 바꿔 준다.
+function gift(k, u, w) { const m = S.me; if (k === 'power' && m.power >= RULE.power) k = 'charge'; if (k === 'fix' && m.armor >= RULE.armor) k = m.power < RULE.power ? 'power' : 'charge'; S.items.push({ k, u: clamp(u, -S.half * .8, S.half * .8), w: clamp(w, -30, 80), y: 0, pu: u, pw: w, py: 0, age: 0 }); }
+export function hit(f, d) { if (f.shut) return; f.hp -= d; f.flash = 1; if (f.hp > 0) return; f.gone = true; const K = FOES[f.kind]; S.kills++; S.chain++; S.best = Math.max(S.best, S.chain); S.chainT = 3; S.score += K.score * mult(); charge(K.gain); say('kill', f.u, f.w, f); f.g.down++; if (K.part) return broke(f); if (f.g.down === f.g.n) { S.wipes++; if (f.g.n > 1) { S.score += 1000; say('wipe'); } if (f.g.gift) gift(f.g.gift, f.u, f.w); } }
+function shoot(f, a, v, u = f.u, w = f.w) { if (S.foe.length >= RULE.maxFoe || S.me.dead > 0) return; const vu = Math.sin(a) * v, vw = -Math.cos(a) * v; S.foe.push({ u, w, y: 0, pu: u, pw: w, py: 0, vu, vw }); }
+const aimAt = (u, w) => Math.atan2(S.me.u - u, w - S.me.w), fan = (f, n, spread, v, u, w, a = aimAt(u ?? f.u, w ?? f.w)) => { for (let i = 0; i < n; i++) shoot(f, a + (n > 1 ? (i / (n - 1) - .5) * spread : 0), v, u, w); say('fire', f.u, f.w); }, ring = (f, n, v, a0, u, w) => { for (let i = 0; i < n; i++) shoot(f, a0 + i / n * Math.PI * 2, v, u, w); say('fire', f.u, f.w); };
+// 정한 자리로 들어와 머물다가 옆으로 빠진다
+function hover(f, stay) { const a = f.age, [U, W] = f.slot, e = Math.min(1, a / 1.05), q = 1 - (1 - e) ** 3, out = Math.max(0, a - stay), sway = Math.min(1, a) * Math.sin(a * 2.1 + U); f.u = U + sway * 3 + f.side * out * out * 46; f.w = 1.3 * LEN + (W - 1.3 * LEN) * q + out * 8 + out * out * 40; return out; }
+const every = (f, a, first, gap) => { const n = Math.floor((a - first) / gap) + 1; if (n > f.shot) { f.shot = n; return true; } return false; };
+const ACT = {
+  fighter(f, K, dt) { const m = S.me, out = hover(f, K.stay), nx = K.shots[f.shot]; f.warn = 0; if (nx !== undefined && fighting()) { f.warn = clamp(1 - (nx - f.age) / .4, 0, 1); if (f.warn < .02) f.warn = 0; if (f.age >= nx) { f.shot++; f.warn = 0; fan(f, 1, 0, K.shot, f.u, f.w - 8); } }
+    return out > 0 ? Math.atan2(-f.side * out * 92, 40 + out * 80 - 130 * Math.max(0, .5 - out)) : Math.PI + clamp(Math.atan2(m.u - f.u, f.w - m.w), -.5, .5); },
+  // 돌격기: 머리 위에서 겨누고(붉은 선) 그대로 내리꽂는다
+  lancer(f, K, dt) { const m = S.me; if (f.age < 2) { hover(f, 9); const t = (f.age - 1.1) / .9; f.warn = clamp(t, 0, 1); if (f.age < 1.8) f.dir = aimAt(f.u, f.w); return Math.PI + f.dir; } f.warn = 0; if (!f.go) { f.go = 1; say('dash', f.u, f.w); } f.u += Math.sin(f.dir) * K.dash * dt; f.w -= Math.cos(f.dir) * K.dash * dt; return Math.PI + f.dir; },
+  turret(f, K, dt) { eye.move(f, dt); const ok = f.w < 88 && f.w > S.me.w + 22 && fighting(); f.warn = 0; if (ok) { f.heat = (f.heat ?? .75) - dt; f.warn = clamp(1 - f.heat / .45, 0, 1); if (f.heat <= 0) { f.heat = 2.1; f.warn = 0; fan(f, 5, 1.15, K.shot, f.u, f.w); } } return Math.PI + aimAt(f.u, f.w); },
+  ship(f, K, dt) { eye.move(f, dt); const ok = f.w < 92 && f.w > S.me.w + 12 && fighting(); f.warn = 0; if (ok) { f.heat = (f.heat ?? .9) - dt; if (f.heat <= 0) { f.heat = 1.05; const q = f.shot++ % 2 ? 11 : -11; f.shot % 4 ? fan(f, 2, .34, K.shot, f.u, f.w + q) : fan(f, 5, 1.3, K.shot * .9, f.u, f.w + q); } } return Math.PI; },
+  // 폭격기: 구름 밑에서 떠올라 둥근 탄막을 편다
+  bomber(f, K, dt) { const a = f.age, e = Math.min(1, a / 2.4), out = Math.max(0, a - K.stay); f.y = -95 * (1 - e) ** 2; f.u = f.slot[0] + Math.sin(a * .55) * S.half * .16 * e; f.w = f.slot[1] + (1 - e) * 26 + out * out * 22; if (a > 2.9 && !out && fighting() && every(f, a, 2.9, 1.5)) f.shot % 3 ? ring(f, 14, K.shot, f.shot * .19) : fan(f, 3, .5, 62); return Math.PI + Math.sin(a * .55 + 1.57) * -.12; },
+  mine: f => f.age * 1.3, balloon: () => Math.PI, gun: f => Math.PI + aimAt(f.u, f.w), core: () => Math.PI };
+// ── 공중 요새 ──
+function callBoss() { const z = clamp(S.half / 75, .6, 1), g = { n: 0, down: 0 }, B = S.boss = { u: 0, w: 330, y: 0, pu: 0, pw: 330, py: 0, z, t: 0, phase: 0, wing: [1, 1], beam: null, die: 0, guns: [], max: 0, hot: 0, spin: 0, m: 0 };
+  for (const [i, u] of [-47, -23, 23, 47].entries()) B.guns.push(add('gun', g, { at: [u * z, Math.abs(u) > 30 ? 2 : -7], z, i, heat: 1 + i * .4 })); B.core = add('core', g, { at: [0, -17 * z], z, shut: true }); B.max = FOES.gun.hp * 4 + FOES.core.hp; S.calm = 5; say('boss'); }
+function broke(f) { const B = S.boss; say('part', f.u, f.w, f); if (f.kind === 'core') { B.die = 3.6; B.beam = null; S.foe.length = 0; S.calm = 9; say('fall', B.u, B.w); return; }
+  const side = f.i < 2 ? 0 : 1; if (B.guns.filter(g => (g.i < 2 ? 0 : 1) === side).every(g => g.gone)) { B.wing[side] = 0; say('wing', B.u + (side ? 34 : -34) * B.z, B.w, side); } const left = B.guns.filter(g => !g.gone).length; if (left === 3) gift('fix', f.u, f.w); if (left === 1) gift('charge', f.u, f.w);
+  if (!left) { B.core.shut = false; B.phase = 1; B.m = 0; B.hot = 1.2; S.foe.length = 0; S.calm = 1.5; say('open', B.u, B.w); } }
+function stepBoss(dt) { const B = S.boss, m = S.me; B.t += dt; B.pu = B.u; B.pw = B.w; const e = Math.min(1, B.t / 4.4), q = 1 - (1 - e) ** 3; S.cine = Math.max(0, Math.min(1, B.t / .9) - Math.max(0, (B.t - 3) / 1.4)); if (B.t > 4.4) S.cine = 0;
+  if (B.die > 0) { B.die -= dt; B.y -= dt * dt * 60 + (3.6 - B.die) * dt * 5; B.w += dt * 3; if ((B.hot -= dt) <= 0) { B.hot = .11; say('blast', B.u + (Math.random() - .5) * 70 * B.z, B.w + (Math.random() - .5) * 34 * B.z); } if (B.die <= 0) { S.score += 10000; say('gone', B.u, B.w); S.boss = null; finish('clear'); } return; }
+  B.u = Math.sin(Math.max(0, B.t - 4.4) * .42) * S.half * (B.phase ? .3 : .13); B.w = 330 + (40 - 330) * q; for (const f of [...B.guns, B.core]) if (!f.gone) { f.pu = f.u; f.pw = f.w; f.u = B.u + f.at[0]; f.w = B.w + f.at[1]; }
+  if (!fighting() || m.dead > 0) { B.beam = null; return; } B.m += dt;
+  if (!B.phase) { const on = B.guns.filter(g => !g.gone), k = .5 + .5 * on.length / 4, wide = Math.floor(B.m / 6) % 2; for (const g of on) { g.heat -= dt; g.warn = clamp(1 - g.heat / .35, 0, 1); if (g.heat <= 0) { g.warn = 0; if (wide) { g.heat = 2.9 * k; fan(g, 5, 1, 50, g.u, g.w - 7); } else if (g.burst > 0) { g.burst--; g.heat = .16; fan(g, 1, 0, 62, g.u, g.w - 7); } else { g.burst = 2; g.heat = 2.1 * k; } } } return; }
+  const c = B.core, fast = c.hp < 240 ? .78 : 1, cy = Math.floor(B.m / 6) % 3, U = c.u, W = c.w - 6; if (B.mode !== cy) { B.mode = cy; B.hot = .7; B.beam = null; B.n = 0; }
+  if (cy === 1) { // 기둥 빔: 자리를 정해 경고한 뒤 쏜다
+    if (!B.beam) { if ((B.hot -= dt) <= 0) { B.beam = { u: clamp(m.u - B.u, -30 * B.z, 30 * B.z), t: 0 }; say('beam', U, W); } } else { const b = B.beam; b.t += dt; b.on = b.t > 1.05; if (b.on && !b.said) { b.said = 1; say('beamon', U, W); } if (b.on && Math.abs(m.u - B.u - b.u) < 8.5 * B.z + RULE.r) hurt('beam'); if (b.t > 2.05) { B.beam = null; B.hot = .5 * fast; } }
+    c.heat = (c.heat ?? 1) - dt; if (c.heat <= 0) { c.heat = 1.25 * fast; fan(c, 2, 1.1, 54, U, W); } return; }
+  if ((B.hot -= dt) > 0) return; if (cy === 0) { B.hot = .135 * fast; B.spin += .31; for (const a of [0, Math.PI]) shoot(c, B.spin + a, FOES.core.shot, U, W); if (B.n++ % 3 === 0) say('fire', U, W); } else { B.hot = 1.15 * fast; B.n++ % 2 ? fan(c, 5, 1.05, 60, U, W) : ring(c, 18, 50, B.n * .17, U, W); } }
+// ── 특수 무기: 유도미사일 열두 발. 가까운 적탄도 지운다 ──
+function special() { const m = S.me; if (m.gauge < 100 || m.dead > 0 || S.cine > .05 || S.fog > .3) return; m.gauge = 0; S.specials++; S.foe = S.foe.filter(b => Math.hypot(b.u - m.u, b.w - m.w) > 48); const T = S.foes.filter(live).sort((a, b) => a.hp - b.hp), need = T.map(f => Math.ceil(f.hp / RULE.rocket)); let k = 0;
+  for (let i = 0; i < RULE.rockets; i++) { while (k < T.length - 1 && need[k] <= 0) k++; need[k]--; const q = i % 2 ? 1 : -1, r = i >> 1; S.rocks.push({ u: m.u + q * 4, w: m.w, y: m.y, pu: m.u, pw: m.w, py: m.y, vu: q * (70 + r * 16), vw: 40 - r * 22, vy: 0, age: -r * .05, f: T[k] }); } say('special', m.u, m.w); }
+function stepRocks(dt) { for (const r of S.rocks) { r.pu = r.u; r.pw = r.w; r.py = r.y; r.age += dt; if (r.age < 0) { r.u = S.me.u; r.w = S.me.w; r.y = S.me.y; continue; } if (!r.f || r.f.gone || !live(r.f)) { let D = 1e9; r.f = null; for (const f of S.foes) if (live(f)) { const d = Math.hypot(f.u - r.u, f.w - r.w); if (d < D) { D = d; r.f = f; } } }
+  const v = 90 + Math.min(1, r.age / .7) * 190, f = r.f, a = f ? [f.u - r.u, f.w - r.w, f.y - r.y] : [0, 1, 0], l = Math.hypot(...a) || 1, k = 1 - Math.exp(-dt * (r.age < .12 ? 0 : 5 + r.age * 9)); r.vu += (a[0] / l * v - r.vu) * k; r.vw += (a[1] / l * v - r.vw) * k; r.vy += (a[2] / l * v - r.vy) * k; r.u += r.vu * dt; r.w += r.vw * dt; r.y += r.vy * dt;
+  if (f && inside(f, r.u, r.w, r.y, 3)) { r.gone = true; say('bang', r.u, r.w); hit(f, RULE.rocket); } else if (r.age > 3 || r.w > (S.rear > .5 ? FAR : LEN * 1.5)) r.gone = true; } }
+function stepItems(dt) { const m = S.me; for (const o of S.items) { o.pu = o.u; o.pw = o.w; o.py = o.y; o.age += dt; const du = m.u - o.u, dw = m.w - o.w, d = Math.hypot(du, dw), pull = m.dead <= 0 && (d < 30 || S.calm > 0 || S.rear > .1); if (pull) { const v = (S.rear > .1 ? 260 : 120) * dt / (d || 1); o.u += du * Math.min(1, v); o.w += dw * Math.min(1, v); o.y += (m.y - o.y) * Math.min(1, dt * 8); } else { o.w -= 21 * dt; o.u += Math.sin(o.age * 2) * 9 * dt; }
+  if (m.dead <= 0 && d < 9) { o.gone = true; S.score += 500; if (o.k === 'power') m.power = Math.min(RULE.power, m.power + 1); if (o.k === 'fix') m.armor = Math.min(RULE.armor, m.armor + 1); if (o.k === 'charge') charge(35); say('item', o.u, o.w, o.k); } else if (o.w < -LEN * 1.25) o.gone = true; } }
+// 화력 단계마다 [옆 자리, 각도, 피해]. 초당 피해 20, 30, 40, 52
+const GUNS = [[[2.3, 0, 1]], [[2.3, 0, 1], [3.4, .085, .5]], [[2.3, 0, 1], [3.8, .085, 1]], [[2.3, 0, 1.3], [3.8, .075, .65], [5, .16, .65]]];
+function flow(dt) { const P = PARTS[part], N = PARTS[part + 1]; S.calm = Math.max(0, S.calm - dt); if (N?.hop) S.fog = clamp((S.t - N.t + .9) / .8, 0, 1); else if (S.fog > 0) S.fog = Math.max(0, S.fog - dt / .9);
+  if (N && S.t >= N.t) { part++; S.calm = 1.6; S.foe.length = 0; for (const f of S.foes) f.flee = 1; if (N.hop) { S.s = N.hop; S.fog = 1; S.foes = []; S.mine = []; S.rocks = []; say('hop'); } if (N.rear) say('rear'); else if (P.rear) say('top'); if (N.boss) callBoss(); }
+  const Q = PARTS[part]; let v = Q.v; if (Q.boss) v = clamp((27250 - S.s) / 26, 0, Q.v); S.v += (v - S.v) * (1 - Math.exp(-dt * 1.7)); S.s += S.v * dt; const want = Q.rear ? 1 : 0; S.rear = clamp(S.rear + (want ? dt : -dt) / 1.7, 0, 1); }
+// inp: x, y 방향(-1~1) · du, dw 끈 거리(m) · roll 구르기, special 특수 무기를 눌렀나
+export function step(dt, inp) { const m = S.me, H = S.half - 3; S.t += dt; flow(dt); m.pu = m.u; m.pw = m.w; m.py = m.y; const R = S.rear * S.rear * (3 - 2 * S.rear), [lu, ly] = R > 0 ? eye.lane(S.s) : [30, 13];
   // 내 기체
-  if (m.dead > 0) { m.dead -= dt; if (m.dead <= 0) { if (m.lives <= 0) return finish('lost'); Object.assign(m, { u: 0, w: -60, pu: 0, pw: -60, vu: 0, vw: 0, armor: RULE.armor, safe: RULE.back, roll: 0, rest: 0, dead: 0 }); say('back'); } }
+  if (m.dead > 0) { m.dead -= dt; if (m.dead <= 0) { if (m.lives <= 0) return finish('lost'); Object.assign(m, { u: 0, w: -60, y: 0, pu: 0, pw: -60, py: 0, vu: 0, vw: 0, vy: 0, armor: RULE.armor, safe: RULE.back, roll: 0, rest: 0, dead: 0 }); say('back'); } }
   else { let x = inp.x || 0, y = inp.y || 0; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (m.safe > 0) m.safe -= dt; if (m.rest > 0) m.rest -= dt;
-    if (inp.roll && m.rest <= 0) { m.roll = RULE.roll; m.rest = RULE.rest; m.dir = (x || m.vu) < 0 ? -1 : 1; say('roll'); }
+    if (inp.roll && m.rest <= 0) { m.roll = RULE.roll; m.rest = RULE.rest; m.dir = (x || m.vu) < 0 ? -1 : 1; say('roll'); } if (inp.special) special();
     if (m.roll > 0) { m.roll = Math.max(0, m.roll - dt); const q = 1 - m.roll / RULE.roll; m.spin = q * q * (3 - 2 * q) * Math.PI * 2 * m.dir; } else m.spin = 0;
-    const top = RULE.speed * (m.roll > 0 ? 1.35 : 1), k = 1 - Math.exp(-dt * RULE.grip); m.vu += (x * top - m.vu) * k; m.vw += (y * top - m.vw) * k; const cap = 280 * dt, dr = Math.hypot(inp.du || 0, inp.dw || 0), c = dr > cap ? cap / dr : 1, du = (inp.du || 0) * c, dw = (inp.dw || 0) * c;
-    m.u = Math.max(-H, Math.min(H, m.u + m.vu * dt + du)); m.w = Math.max(-82, Math.min(66, m.w + m.vw * dt + dw)); m.bank += (Math.max(-.85, Math.min(.85, (m.u - m.pu) / dt * .0088)) - m.bank) * (1 - Math.exp(-dt * 13));
-    if (S.t > -.4 && (m.gun -= dt) <= 0) { m.gun += RULE.gun; if (m.gun < 0) m.gun = 0; for (const q of [-1, 1]) if (S.mine.length < RULE.maxMine) S.mine.push({ u: m.u + q * 2.3, w: m.w + 9, pu: m.u + q * 2.3, pw: m.w + 9 }); say('shot'); } }
+    const top = RULE.speed * (m.roll > 0 ? 1.35 : 1) * (1 - R * .5), k = 1 - Math.exp(-dt * RULE.grip * (1 - R * .4)); m.vu += (x * top - m.vu) * k; m.vw += (y * top * (1 - R) - m.vw) * k; m.vy += (y * top * .8 * R - m.vy) * k; const cap = 280 * dt, dr = Math.hypot(inp.du || 0, inp.dw || 0), c = (dr > cap ? cap / dr : 1) * (1 - R * .6), du = (inp.du || 0) * c, dw = (inp.dw || 0) * c, hu = H + (lu - H) * R;
+    m.u += m.vu * dt + du; if (Math.abs(m.u) > hu) m.u += (Math.sign(m.u) * hu - m.u) * (R > 0 ? Math.min(1, dt * 9) : 1); m.w = clamp(m.w + m.vw * dt + dw * (1 - R), -82, S.boss ? -12 : 66); if (R > 0) m.w += (-46 - m.w) * Math.min(1, dt * 3); m.y = clamp(m.y + m.vy * dt + dw * R, -ly, ly) * (S.rear < 1 && !PARTS[part].rear ? Math.exp(-dt * 4) : 1); if (!R) m.y = 0;
+    m.bank += (clamp((m.u - m.pu) / dt * .0088 * (1 + R * .6), -.85, .85) - m.bank) * (1 - Math.exp(-dt * 13));
+    if (S.t > -.4 && S.fog < .5 && (m.gun -= dt) <= 0) { m.gun = Math.max(0, m.gun + RULE.gun); for (const [o, a, d] of GUNS[m.power - 1]) for (const q of [-1, 1]) if (S.mine.length < RULE.maxMine) { const A = a * (1 - R), e = o * (1 - R * .5); S.mine.push({ u: m.u + q * e, w: m.w + 9, y: m.y, pu: m.u + q * e, pw: m.w + 9, py: m.y, vu: Math.sin(A) * q * RULE.bullet, vw: Math.cos(A) * RULE.bullet * (1 + R * .7), d }); } say('shot'); } }
   // 적
-  while (next < WAVES.length && WAVES[next].t <= S.t) spawn(WAVES[next++]);
-  if (S.chainT > 0 && (S.chainT -= dt) <= 0) S.chain = 0;
-  for (const f of S.foes) { const K = FOES[f.kind]; f.pu = f.u; f.pw = f.w; f.flash = Math.max(0, f.flash - dt * 9); if (f.wait > 0) { f.wait -= dt; continue; } const first = !f.age; f.age += dt; let aim;
-    if (f.route) { if (along(f, f.age * K.v, f)) { f.gone = true; f.left = true; } aim = Math.atan2(-(f.u - f.pu), f.w - f.pw); }
-    else { const a = f.age, [U, W] = f.slot, e = Math.min(1, a / 1.05), q = 1 - (1 - e) ** 3, out = Math.max(0, a - K.stay), sway = Math.min(1, a) * Math.sin(a * 2.1 + U); f.u = U + sway * 3 + f.side * out * out * 46; f.w = 1.3 * LEN + (W - 1.3 * LEN) * q + out * 8 + out * out * 40; f.warn = 0; const nx = K.shots[f.shot];
-      if (nx !== undefined) { f.warn = Math.max(0, 1 - (nx - a) / .4); if (f.warn < .02) f.warn = 0; if (a >= nx) { f.shot++; f.warn = 0; const dx = m.u - f.u, dy = m.w - f.w + 8, l = Math.hypot(dx, dy) || 1; if (m.dead <= 0 && S.foe.length < RULE.maxFoe) { S.foe.push({ u: f.u, w: f.w - 8, pu: f.u, pw: f.w - 8, vu: dx / l * K.shot, vw: dy / l * K.shot }); say('fire', f.u, f.w); } } }
-      aim = out > 0 ? Math.atan2(-f.side * out * 92, 40 + out * 80 - 130 * Math.max(0, .5 - out)) : Math.PI + Math.max(-.5, Math.min(.5, Math.atan2(m.u - f.u, f.w - m.w))); if (f.u < -S.half * 2.6 || f.u > S.half * 2.6 || f.w > LEN * 1.5) { f.gone = true; f.left = true; } }
-    if (first) { f.pu = f.u; f.pw = f.w; if (f.route) aim = Math.atan2(-(f.route[1][0] - f.route[0][0]), f.route[1][1] - f.route[0][1]); f.yaw = aim; }
-    const d = Math.atan2(Math.sin(aim - f.yaw), Math.cos(aim - f.yaw)); f.yaw += d * Math.min(1, dt * 12); f.bank += (Math.max(-1, Math.min(1, d * 5)) - f.bank) * Math.min(1, dt * 7);
-    if (!f.gone && m.dead <= 0 && Math.hypot(f.u - m.u, f.w - m.w) < K.r * .72 + RULE.r && hurt('ram')) hit(f, 10); }
+  while (next < WAVES.length && WAVES[next].t <= S.t) spawn(WAVES[next++]); while (rear < REAR.length && REAR[rear][0] - S.s <= FAR) { const [s, kind, u, y] = REAR[rear++], w = s - S.s; if (w < FAR - 60) continue; const g = { n: 0, down: 0 }, [a, b] = eye.lane(s); add(kind, g, { u: u * a, w, y: y * b, pu: u * a, pw: w, py: y * b }); }
+  if (S.chainT > 0 && (S.chainT -= dt) <= 0) S.chain = 0; if (S.boss) stepBoss(dt); if (!S.on) return;
+  for (const f of S.foes) { const K = FOES[f.kind]; f.flash = Math.max(0, f.flash - dt * 9); if (f.gone) continue; if (!K.part) { f.pu = f.u; f.pw = f.w; f.py = f.y; } if (f.wait > 0) { f.wait -= dt; continue; } const first = !f.age; f.age += dt; let aim = f.yaw;
+    if (f.flee && !K.low) { f.w += (90 + f.age * 40) * dt; f.warn = 0; aim = 0; if (f.w > LEN * 1.6) f.gone = true; }
+    else if (f.flee) { eye.move(f, dt); f.warn = 0; if (S.rear > .95 || f.w < -LEN * 1.3) f.gone = true; }
+    else if (K.still) { f.w = f.w - S.v * dt; aim = ACT[f.kind](f); if (f.w < -110) f.gone = true; }
+    else if (f.route) { if (along(f, f.age * K.v)) f.gone = true; aim = Math.atan2(-(f.u - f.pu), f.w - f.pw); }
+    else { aim = ACT[f.kind](f, K, dt); if (!K.part && (Math.abs(f.u) > S.half * 2.6 || f.w > LEN * 1.6 || f.w < -LEN * 1.4)) f.gone = true; }
+    if (first) { if (!K.low) { f.pu = f.u; f.pw = f.w; f.py = f.y; } if (f.route) aim = Math.atan2(-(f.route[1][0] - f.route[0][0]), f.route[1][1] - f.route[0][1]); f.yaw = aim; }
+    const d = turn(aim - f.yaw); f.yaw += d * Math.min(1, dt * 12); f.bank += (K.low || K.part || K.still ? 0 : clamp(d * 5, -1, 1) - f.bank) * Math.min(1, dt * 7);
+    if (!f.gone && !K.low && !f.flee && m.dead <= 0 && live(f)) { const z = K.box ? inside(f, m.u, m.w, m.y, -1) : Math.hypot(f.u - m.u, f.w - m.w, f.y - m.y) < K.r * .72 + RULE.r || K.still && Math.abs(f.w - m.w) < S.v * dt * .6 + 5 && (Math.hypot(f.u - m.u, f.y - m.y) < K.r * .8 + RULE.r || f.kind === 'balloon' && Math.abs(f.u - m.u) < 2.6 && m.y < f.y); if (z && hurt('ram')) hit(f, 10); } }
+  stepRocks(dt); stepItems(dt);
   // 탄
-  for (const b of S.mine) { b.pu = b.u; b.pw = b.w; b.w += RULE.bullet * dt; if (b.w > LEN * 1.3) b.gone = true; else for (const f of S.foes) if (!f.gone && f.age > 0 && f.w < LEN * 1.12 && Math.abs(f.u - b.u) < FOES[f.kind].r && Math.abs(f.w - b.w) < FOES[f.kind].r) { b.gone = true; say('hit', b.u, b.w); hit(f, 1); break; } }
-  for (const b of S.foe) { b.pu = b.u; b.pw = b.w; b.u += b.vu * dt; b.w += b.vw * dt; if (Math.abs(b.u) > S.half * 2 || b.w < -LEN * 1.25 || b.w > LEN * 1.3) b.gone = true; else if (m.dead <= 0 && Math.hypot(b.u - m.u, b.w - m.w) < RULE.r + .9 && hurt('shot')) b.gone = true; }
-  const keep = o => !o.gone; S.mine = S.mine.filter(keep); S.foe = S.foe.filter(keep); S.foes = S.foes.filter(keep);
-  if (S.t > END && !S.foes.length && !S.foe.length && next >= WAVES.length && m.dead <= 0 && (S.end += dt) > 1) finish('clear'); }
+  for (const b of S.mine) { b.pu = b.u; b.pw = b.w; b.w += b.vw * dt; b.u += b.vu * dt; if (b.w > (R > .5 ? FAR * .8 : LEN * 1.3)) { b.gone = true; continue; } for (const f of S.foes) if (!f.gone && (live(f) || f.shut && f.age > 0) && inside(f, b.u, b.w, b.y, K0(f, R))) { b.gone = true; say(f.shut ? 'clink' : 'hit', b.u, b.w, b.y); hit(f, b.d); break; } }
+  for (const b of S.foe) { b.pu = b.u; b.pw = b.w; b.u += b.vu * dt; b.w += b.vw * dt; if (Math.abs(b.u) > S.half * 2 || b.w < -LEN * 1.25 || b.w > LEN * 1.3) { b.gone = true; continue; } if (m.dead > 0) continue; const d = Math.hypot(b.u - m.u, b.w - m.w); if (d < RULE.r + .9) { if (hurt('shot')) b.gone = true; } else if (d < RULE.graze && !b.near) { b.near = 1; S.grazes++; S.score += 50 * mult(); charge(.6); say('graze', b.u, b.w); } }
+  const keep = o => !o.gone; for (const k of ['mine', 'foe', 'foes', 'rocks', 'items']) S[k] = S[k].filter(keep); }
+const K0 = (f, R) => R > .5 ? 2.5 : 0; // 뒤 시점에서는 거리 맞추기가 어려워 조금 넉넉히 맞는다
 // 등급: 격추율과 맞은 횟수로 정한다
-export function grade() { const r = S.total ? S.kills / S.total : 0; return S.over === 'lost' ? 'C' : r >= .95 && !S.hits ? 'S' : r >= .85 && S.hits <= 2 ? 'A' : r >= .65 && S.hits <= 5 ? 'B' : 'C'; }
+export function grade() { const r = S.total ? S.kills / S.total : 0; return S.over === 'lost' ? 'C' : r >= .92 && S.hits <= 1 ? 'S' : r >= .8 && S.hits <= 5 ? 'A' : r >= .6 && S.hits <= 11 ? 'B' : 'C'; }
 function finish(k) { S.on = false; S.over = k; say('over', k); }
