@@ -1,0 +1,19 @@
+// 공중 아이템의 3D 모델. 두 모드가 함께 쓴다. 모델은 tools/models/items.py, 카메라를 보고 선 채로 돈다.
+import * as THREE from 'three'; import { mat } from './glsl.js'; import { part, paint } from './kit.js';
+// 도장 색 둘, 빛나는 곳의 색, 테 색 · 도는 방식(spin 계속, sway 좌우로)
+export const LOOK = { power: ['#ff7a14', '#ffc02e', [5, 2.6, .5], '#ff8a24', 'sway'], fix: ['#2fae4c', '#e8efe9', [.3, 4.6, .8], '#49c765', 'sway'], cell: ['#2b7fd0', '#2f8fe0', [.12, 1.5, 5.6], '#4aa8f0', 'spin'], shell: ['#c98a2c', '#d3202a', [6, 1.1, .35], '#ff4636', 'spin'], missile: ['#ff6a1a', '#ff6a1a', [5, 1.5, .3], '#ff8a3c', 'spin'], flare: ['#dfe9f0', '#3f9fd6', [.9, 3.6, 5.4], '#4fc3f0', 'sway'], star: ['#ffb41e', '#ff8a10', [0, 0, 0], '', 'spin'] };
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), M4 = new THREE.Matrix4(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), tint = new THREE.Color();
+// caps: { 종류: 최대 개수 }
+export function pickups(scene, caps) { const packs = {}, n = {}; let warm = 4;
+  const make = (name, geo, count, ca, cb, e, shine) => { const g = new THREE.BufferGeometry().copy(part(geo)), c = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); g.setAttribute('aC', c); const m = new THREE.InstancedMesh(g, mat({ uniforms: { uA: { value: new THREE.Color(ca) }, uB: { value: new THREE.Color(cb) }, uL: { value: new THREE.Vector3(...e) }, uM: { value: shine } }, vertexShader: `in float aMat;in vec3 aO,aC;out vec3 vP,vN,vL,vLN,vO,vC;flat out float vM;void main(){vM=aMat;vL=position;vLN=normal;vO=aO;vC=aC;vec4 w=instanceMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(instanceMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      // 어디서나 눈에 띄도록 제 색을 조금 스스로 내고, 가장자리를 밝힌다
+      fragmentShader: `in vec3 vP,vN,vL,vLN,vO,vC;flat in float vM;uniform vec3 uA,uB,uL;uniform float uM;${paint()}void main(){if(vP.y<uClipY)discard;vec3 v=normalize(cameraPosition-vP),n=normalize(vN);int id=int(vM+.5);vec3 a,e=vec3(0.);float r,m;paint(id,vL,normalize(vLN),vO,1.4,uA*vC,uB*vC,a,r,m,e);if(id==0||id==5){r=mix(r,.24,uM);m=mix(m,.55,uM);}float x=1./max(uExposure,.4);vec3 c=lit(a,n,v,r,m,vO.x,mix(vO.x,1.,.5),0.)+a*(.3+.5*uM)*vO.x*x;if(id==3)c=uL*vC*(.85+.25*sin(uTime*5.))*x;c+=(uA*vC*.5+.12)*pow(1.-max(dot(n,v),0.),3.)*x;O=vec4(air(c,vP),0.);}` }), count); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); c.setUsage(THREE.DynamicDrawUsage); scene.add(m); packs[name] = { m, c, max: count }; };
+  let frames = 0; for (const k in caps) { const [a, b, e] = LOOK[k]; make(k, 'i' + k, caps[k], a, b, e, k === 'star' ? 1 : .35); if (k !== 'star') frames += caps[k]; } if (frames) make('frame', 'iframe', frames, '#ffffff', '#ffffff', [2.6, 2.6, 2.6], 0);
+  const add = (name, p, q, s, col) => { const K = packs[name], i = n[name] || 0; if (i >= K.max) return; K.m.setMatrixAt(i, M4.compose(p, q, sc.setScalar(s))); if (col) { tint.set(col); K.c.setXYZ(i, tint.r, tint.g, tint.b); K.c.needsUpdate = true; } n[name] = i + 1; };
+  return { begin() { for (const k in packs) n[k] = 0; },
+    // 카메라를 보고 선 아이템. s는 반지름, t는 도는 시계
+    put(k, p, s, t, cam) { const sway = LOOK[k][4] === 'sway', a = sway ? Math.sin(t * 1.9) * .85 : t * 2.4; qa.copy(cam.quaternion).multiply(qb.setFromAxisAngle(X, .22)); if (k !== 'star') add('frame', p, qa, s * (1 + .03 * Math.sin(t * 5)), LOOK[k][3]); add(k, p, qa.multiply(qb.setFromAxisAngle(Y, a)), s * (k === 'star' ? 1 : .8)); },
+    // 방향을 정해 놓기(날아가는 포탄)
+    set: (k, p, q, s) => add(k, p, q, s),
+    // 쓰는 만큼만 그래픽 카드로 올린다
+    end() { for (const k in packs) { const K = packs[k]; K.m.count = n[k] || (warm > 0 ? 1 : 0); if (!n[k] && warm > 0) K.m.setMatrixAt(0, M4.makeScale(0, 0, 0)); if (K.m.count) { const b = K.m.instanceMatrix; b.clearUpdateRanges(); b.addUpdateRange(0, K.m.count * 16); b.needsUpdate = true; } } warm--; } }; }
