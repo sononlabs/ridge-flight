@@ -1,0 +1,6 @@
+// 산을 사이에 두고 쏜 미사일이 어떻게 되는지: node tools/look.mjs --noshot=1 --script=./cover-test.mjs a=map=1 b=map=2
+import { PILOT } from './race-test.mjs';
+export default async ({ ex, name }) => { await new Promise(k => setTimeout(k, 300)); console.log(name, await ex(`(async()=>{window.requestAnimationFrame=()=>0;window.__p=${PILOT}({hug:0,boost:0});await new Promise(k=>setTimeout(k,300));document.querySelector('#go').click();const g=__game,p=g.jets[0],V=p.pos.constructor,o={가려진발사:0,벽:0,명중:0,따돌림:0},vis={트인발사:0,벽:0,명중:0,따돌림:0};
+ for(let n=0;n<60*175&&p.s<12000;n++){p.lives=3;p.held=0;g.stepq(__p(p));if(n%150!==0||p.dead>0||p.safe>0)continue;for(const m of g.shots)m.dead=1;g.stepq(__p(p));const k=n/150%2?1:-1,f=new V(p.pos.x+k*(260+n%7*60),p.pos.y+(n%5)*25,p.pos.z-(n%4)*180+150);if(g.solid(f.x,f.y,-f.z))continue;let b=false;for(let i=1;i<20;i++){const q=f.clone().lerp(p.pos,i/20);if(g.solid(q.x,q.y,-q.z))b=true;}
+  const m={p:f,v:p.pos.clone().sub(f).normalize().multiplyScalar(220),from:{pos:f.clone()},tg:p,foe:true,t:.21,i:0,n:1},R=b?o:vis;b?o.가려진발사++:vis.트인발사++;g.shots.push(m);let was=p.held||0,c=0;while(!m.dead&&c++<900){p.held=0;p.lives=3;g.stepq(__p(p));}if(m.wall)R.벽++;else if(m.p.distanceTo(p.pos)<32)R.명중++;else R.따돌림++;}
+ return JSON.stringify([o,vis])})()`)); };
